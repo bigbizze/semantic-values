@@ -15,16 +15,21 @@ function run(command, args, cwd, input) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return result.stdout;
 }
+function packOne(cwd) {
+  const output = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary], cwd));
+  return Array.isArray(output) ? output[0] : Object.values(output)[0];
+}
 try {
   // Regression: published exports and declarations must work without access to source internals.
-  const packed = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary], process.cwd()))[0];
+  const packed = packOne(process.cwd());
   // Reject accidental source, configuration, logs or source maps without fixing private module names.
   assert.ok(packed.files.every(({ path }) =>
-    ['README.md', 'LICENSE', 'docs/API.md', 'package.json'].includes(path) || /^dist\/[a-z-]+\.(?:js|d\.ts)$/.test(path)));
+    ['README.md', 'LICENSE', 'docs/API.md', 'docs/LINT.md', 'package.json'].includes(path)
+      || /^dist\/[a-z-]+\.(?:js|d\.ts)$/.test(path) || /^lint\/[a-z-]+\.ts$/.test(path)));
   const consumer = join(temporary, 'consumer');
   await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  const zodPackage = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary], fileURLToPath(new URL('../node_modules/zod/', import.meta.url))))[0];
+  const zodPackage = packOne(fileURLToPath(new URL('../node_modules/zod/', import.meta.url)));
   run('npm', ['install', '--ignore-scripts', '--package-lock=false', '--offline', '--no-audit', '--no-fund', join(temporary, packed.filename), join(temporary, zodPackage.filename)], consumer);
 
   await writeFile(join(consumer, 'codec.ts'), `
