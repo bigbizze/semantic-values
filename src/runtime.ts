@@ -9,8 +9,8 @@ export function refusal(message = 'Invalid semantic value'): never {
 export function expected(error: unknown): boolean {
   return error instanceof core.$ZodError || error instanceof SnapshotError;
 }
-export function snapshotOutput(value: unknown): PlainData {
-  try { return frozenCopy(value); }
+export function snapshotOutput(value: unknown, jsonWire = false): PlainData {
+  try { return frozenCopy(value, jsonWire); }
   catch (error) {
     if (!(error instanceof SnapshotError)) throw error;
     throw new TypeError('Schema returned unsupported plain data');
@@ -23,54 +23,87 @@ export function stable<S extends core.$ZodType>(schema: S, input: unknown) {
   const data = dataOf(schema, input);
   let wire: PlainData, replay: PlainData, reencoded: PlainData;
   try {
-    wire = frozenCopy(core.encode(schema, data as core.output<S>), true);
+    wire = snapshotOutput(core.encode(schema, data as core.output<S>), true);
     replay = frozenCopy(core.parse(schema, wire));
-    reencoded = frozenCopy(core.encode(schema, replay as core.output<S>), true);
+    reencoded = snapshotOutput(core.encode(schema, replay as core.output<S>), true);
   } catch (error) {
     if (!expected(error)) throw error;
     throw new TypeError('Semantic schema must encode and reconstruct supported plain data');
   }
   if (!equalData(data as PlainData, replay)) throw new TypeError('Semantic schema changes meaning on reconstruction');
   if (!equalData(wire, reencoded)) throw new TypeError('Semantic schema changes representation on reconstruction');
-  return { data, wire: wire as core.input<S> };
+  return { data, wire: wire as ReadonlyData<core.input<S>> };
+}
+
+// Nested brand codecs repeat the same checks during an enclosing schema's replay.
+// Keep successful results only until that synchronous validation returns.
+let activeChecks: Map<symbol, Map<string, unknown>> | undefined;
+export function cachedBrandCheck<R>(snapshot: (value: unknown) => PlainData, check: (data: PlainData) => R) {
+  const id = Symbol();
+  return (value: unknown): R => {
+    const data = snapshot(value);
+    if (!activeChecks) {
+      activeChecks = new Map();
+      try { return check(data); }
+      finally { activeChecks = undefined; }
+    }
+    // JSON preserves snapshot key order. Escape the sentinel used for signed zero.
+    const key = JSON.stringify(data, (_, item: unknown) => {
+      if (Object.is(item, -0)) return '\0';
+      return typeof item === 'string' && item.startsWith('\0') ? '\0' + item : item;
+    });
+    let results = activeChecks.get(id);
+    if (!results) activeChecks.set(id, results = new Map());
+    if (results.has(key)) return results.get(key) as R;
+    const result = check(data);
+    results.set(key, result);
+    return result;
+  };
+}
+
+// Canonical output: the value re-encodes and reconstructs to exactly itself.
+export function canonical<S extends core.$ZodType>(schema: S, original: PlainData): { data: ReadonlyData<core.output<S>>; wire: ReadonlyData<core.input<S>> } | undefined {
+  try {
+    const encoded = snapshotOutput(core.encode(schema, original as core.output<S>), true);
+    const result = stable(schema, encoded);
+    return equalData(original, result.data as PlainData) ? result : undefined;
+  } catch (error) {
+    if (expected(error)) return undefined;
+    throw error;
+  }
 }
 
 export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: ReadonlyData<core.output<S>>): ReadonlyData<core.output<S>> {
-  const original = snapshotOutput(subject);
-  const { data } = stable(schema, core.encode(schema, original as core.output<S>));
-  if (!equalData(original, data as PlainData)) refusal('Verification must return the exact canonical subject');
-  return data;
+  const result = canonical(schema, snapshotOutput(subject));
+  if (!result) refusal('Verification must return the exact canonical subject');
+  return result.data;
 }
 
-export function runtime<T, Value extends object, Wire>(portable: boolean, sensitive: boolean) {
-  const members = new WeakMap<object, { data: ReadonlyData<T>; wire: Wire }>();
+export function evidenceRuntime<T, Value extends object, Wire>(name: string) {
+  const members = new WeakMap<object, { data: ReadonlyData<T>; wire: ReadonlyData<Wire> }>();
   function is(value: unknown): value is Value {
     return typeof value === 'object' && value !== null && members.has(value);
   }
+  const expectedMint = `Expected a mint issued by ${name}. A separate module copy has its own mint definition.`;
   function member(value: Value) {
-    const retained = members.get(value);
-    if (!retained) throw new TypeError('Expected local semantic value');
+    const retained = typeof value === 'object' && value !== null ? members.get(value) : undefined;
+    if (!retained) throw new TypeError(expectedMint);
     return retained;
   }
-  function read(value: Value): ReadonlyData<T> { return member(value).data; }
-  function encode(value: Value): Wire { return member(value).wire; }
-  function toJSON(this: Value): Wire {
-    const retained = member(this);
-    if (!portable) throw new TypeError('Local-only semantic values cannot be serialized');
-    if (sensitive) throw new TypeError('Implicit JSON is disabled; call Type.encode(value) deliberately');
-    return retained.wire;
+  function refuse(): never {
+    throw new TypeError('Mints cannot be serialized implicitly; send the subject or call Type.encode deliberately');
   }
-  const prototype = Object.freeze(Object.create(null, { toJSON: { value: toJSON } }));
+  const prototype = Object.freeze(Object.create(null, { toJSON: { value: refuse } }));
   const valueSchema = z.custom<Value>().check(context => {
-    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected local semantic value' });
+    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: expectedMint });
   });
-  function issue(data: ReadonlyData<T>, wire: Wire): Value {
+  function issue(data: ReadonlyData<T>, wire: ReadonlyData<Wire>): Value {
     const value = Object.freeze(Object.create(prototype)) as Value;
     members.set(value, { data, wire });
     return value;
   }
-  function codec(construct: (input: unknown) => Value | Promise<Value>, asynchronous = false): SemanticCodec<Value, Wire> {
-    const input = z.custom<Wire>();
+  function codec(construct: (input: unknown) => Value | Promise<Value>, asynchronous: boolean): SemanticCodec<Value, Wire> {
+    const input = z.custom<ReadonlyData<Wire>>();
     // Native Zod check stops sync parsing before any async verifier can start or reject.
     const guardedInput = asynchronous ? input.check(async () => {}) : input;
     return z.codec(guardedInput, valueSchema, {
@@ -88,12 +121,12 @@ export function runtime<T, Value extends object, Wire>(portable: boolean, sensit
       encode(value, context) {
         // Refined-union canaries may skip output checks, so this guard is also required.
         if (!is(value)) {
-          context.issues.push({ code: 'custom', input: undefined, message: 'Expected local semantic value' });
+          context.issues.push({ code: 'custom', input: undefined, message: expectedMint });
           return z.NEVER;
         }
-        return encode(value);
+        return member(value).wire;
       },
     });
   }
-  return { issue, read, encode, is, valueSchema, codec };
+  return { issue, is, valueSchema, codec, read: (value: Value) => member(value).data, encode: (value: Value) => member(value).wire };
 }

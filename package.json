@@ -1,22 +1,24 @@
 {
   "name": "semantic-values",
-  "version": "0.2.0",
-  "description": "Zod-native nominal semantic values with immutable data and native wire representations",
+  "version": "0.3.0",
+  "description": "Zod-native brands as frozen plain data, plus mints: values only a designated check can produce",
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=22"
   },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "docs/API.md"
+    "docs/API.md",
+    "docs/LINT.md"
   ],
   "scripts": {
     "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\" && tsc -p tsconfig.build.json",

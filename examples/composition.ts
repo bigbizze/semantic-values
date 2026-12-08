@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand } from 'semantic-values';
 import { Identifier, Sku, DependencyGraph } from './domains.ts';
 
 // Explicit shape annotations allow declaration emission without exporting private identity symbols.
@@ -29,7 +29,7 @@ const canonicalBundle = z.codec(z.object({ selected: z.string(), items: z.array(
   },
 });
 const bundleIdentity = Symbol('Bundle');
-export const Bundle = defineSemantic(bundleIdentity, { schema: canonicalBundle });
+export const Bundle = defineBrand(bundleIdentity, { schema: canonicalBundle });
 export function readBundle(value: ReturnType<typeof Bundle.create>): z.output<typeof BundleFields> {
   return BundleFields.parse(Bundle.read(value));
 }

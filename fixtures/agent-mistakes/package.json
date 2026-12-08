@@ -1,0 +1,13 @@
+{
+  "name": "semantic-values-agent-mistakes-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "probe": "node runtime.ts"
+  },
+  "dependencies": {
+    "semantic-values": "file:../nextjs/vendor/semantic-values.tgz",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
+  }
+}

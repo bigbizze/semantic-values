@@ -15,33 +15,38 @@ function run(command, args, cwd, input) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return result.stdout;
 }
+function packOne(cwd) {
+  const output = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary], cwd));
+  return Array.isArray(output) ? output[0] : Object.values(output)[0];
+}
 try {
   // Regression: published exports and declarations must work without access to source internals.
-  const packed = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary], process.cwd()))[0];
+  const packed = packOne(process.cwd());
   // Reject accidental source, configuration, logs or source maps without fixing private module names.
   assert.ok(packed.files.every(({ path }) =>
-    ['README.md', 'LICENSE', 'docs/API.md', 'package.json'].includes(path) || /^dist\/[a-z-]+\.(?:js|d\.ts)$/.test(path)));
+    ['README.md', 'LICENSE', 'docs/API.md', 'docs/LINT.md', 'package.json'].includes(path)
+      || /^dist\/[a-z-]+\.(?:js|d\.ts)$/.test(path)));
   const consumer = join(temporary, 'consumer');
   await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  const zodPackage = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary], fileURLToPath(new URL('../node_modules/zod/', import.meta.url))))[0];
+  const zodPackage = packOne(fileURLToPath(new URL('../node_modules/zod/', import.meta.url)));
   run('npm', ['install', '--ignore-scripts', '--package-lock=false', '--offline', '--no-audit', '--no-fund', join(temporary, packed.filename), join(temporary, zodPackage.filename)], consumer);
 
   await writeFile(join(consumer, 'codec.ts'), `
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand } from 'semantic-values';
 
 const a: unique symbol = Symbol('same');
 const b: unique symbol = Symbol('same');
 const options = { schema: z.string() };
-const A = defineSemantic(a, options);
-const B = defineSemantic(b, options);
+const A = defineBrand(a, options);
+const B = defineBrand(b, options);
 const value = A.create('value');
 // @ts-expect-error -- ordinary objects cannot substitute through emitted declarations
 A.encode({});
 // @ts-expect-error -- public data must not appear in emitted declarations
 value.data;
-const Numeric = defineSemantic(a, { schema: z.number() });
+const Numeric = defineBrand(a, { schema: z.number() });
 // @ts-expect-error -- declaration emission must retain generic data distinctions
 Numeric.read(value);
 // @ts-expect-error -- source subpaths are not package exports
@@ -57,8 +62,24 @@ const text: string = wire.list[0]!;
 A.read(wire.list[0]!);
 // @ts-expect-error -- typed wire data must not widen to any
 const wrong: number = wire.list[0]!;
+const basketId = Symbol('Basket');
+const Basket = defineBrand(basketId, { schema: z.object({ items: z.array(z.string()).min(1) }) });
+const input = { items: ['one'] };
+const basket = Basket.create(input);
+// @ts-expect-error -- copying fields does not preserve the brand
+Basket.read({ ...basket, items: [] });
+if (Basket.is(input)) {
+  // @ts-expect-error -- a boolean check does not give mutable input the brand
+  Basket.read(input);
+}
+Basket.read(Basket.codec.out.parse(input));
+// @ts-expect-error -- wire arrays are frozen
+Basket.encode(basket).items.push('two');
+// @ts-expect-error -- Zod encoding returns the same frozen wire
+z.encode(Basket.codec, basket).items.push('two');
+z.decode(Basket.codec, Basket.encode(basket));
 const countIdentity = Symbol('Count');
-const Count = defineSemantic(countIdentity, { schema: z.codec(z.string(), z.number(), {
+const Count = defineBrand(countIdentity, { schema: z.codec(z.string(), z.number(), {
   decode: text => Number(text), encode: number => String(number),
 }) });
 const count = Count.create('3');
@@ -74,34 +95,38 @@ void [text, wrong, native, encoded, incorrect];
   await writeFile(join(consumer, 'copies.mjs'), `
 import assert from 'node:assert/strict';
 import { z } from './other-zod/index.js';
-import { defineSemantic } from 'semantic-values';
-const Other = defineSemantic(Symbol('other'), { schema: z.string().min(2) });
+import { defineBrand } from 'semantic-values';
+const Other = defineBrand(Symbol('other'), { schema: z.string().min(2) });
 assert.equal(Other.codec.safeParse('x').success, false);
 assert.equal(Other.read(Other.create('xx')), 'xx');
+const Nullable = defineBrand(Symbol('Nullable'), { schema: z.string().nullable() });
+assert.throws(() => Nullable.create(null), TypeError);
+assert.equal(Nullable.is(null), false);
+assert.equal(Nullable.codec.out.safeParse(null).success, false);
 `);
   run(process.execPath, ['copies.mjs'], consumer);
   // Regression: mode-specific APIs and nominal identities must survive exported package declarations.
   await writeFile(join(consumer, 'process-domain.ts'), `
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand, defineMint } from 'semantic-values';
 // Regression: authenticated readonly evidence can supply a structured subject without a mutable copy.
 const structuredIdentity = Symbol('Structured');
 const subject = z.object({ entries: z.array(z.string()) });
-export const Structured = defineSemantic(structuredIdentity, {
-  kind: 'process', schema: subject,
-  establish: data => ({ ok: true, evidence: { entries: [...data.entries] } }),
+export const Structured = defineMint(structuredIdentity, {
+  schema: subject,
+  check: data => ({ ok: true, evidence: { entries: [...data.entries] } }),
   portable: { schema: subject, verify: evidence => ({ ok: true, subject: evidence }) },
 });
 const shared = Symbol('same');
-export const Data = defineSemantic(shared, { kind: 'data', schema: z.string() });
-export const Local = defineSemantic(shared, { kind: 'process', schema: z.string(), establish: text => ({ ok: text.length > 0 }) });
+export const Data = defineBrand(shared, { schema: z.string() });
+export const Local = defineMint(shared, { schema: z.string(), check: text => ({ ok: text.length > 0 }) });
 const reviewed = Symbol('Reviewed');
 let establishments = 0, verifications = 0;
 // A synthetic retained event is trusted by the application, not by the received representation.
 const retained = Object.freeze({ event: 'review-event', claim: 'reviewed', text: 'accepted' });
-export const Reviewed = defineSemantic(reviewed, {
-  kind: 'process', schema: z.string(),
-  establish(text) { establishments++; return text === retained.text ? { ok: true, evidence: retained } : { ok: false }; },
+export const Reviewed = defineMint(reviewed, {
+  schema: z.string(),
+  check(text) { establishments++; return text === retained.text ? { ok: true, evidence: retained } : { ok: false }; },
   portable: {
     schema: z.object({ event: z.string(), claim: z.string(), text: z.string() }).strict(), async: true,
     async verify(wire) {
@@ -113,13 +138,21 @@ export const Reviewed = defineSemantic(reviewed, {
 });
 export const counts = () => ({ establishments, verifications });
 export const Message: z.ZodObject<{ document: typeof Reviewed.codec }> = z.object({ document: Reviewed.codec });
-export type ReviewedValue = Awaited<ReturnType<typeof Reviewed.establish>>;
+export type ReviewedValue = Awaited<ReturnType<typeof Reviewed.mint>>;
 `);
   run(process.execPath, [compiler, '--strict', '--declaration', '--outDir', 'public-process', '--module', 'NodeNext', '--target', 'ES2023', 'process-domain.ts'], consumer);
   await writeFile(join(consumer, 'process-types.ts'), `
 import { z } from 'zod';
-import { Data, Local, Reviewed, Message, type ReviewedValue } from './public-process/process-domain.js';
-const value = await Local.establish('accepted');
+import { Data, Local, Reviewed, Structured, Message, type ReviewedValue } from './public-process/process-domain.js';
+const value = await Local.mint('accepted');
+// @ts-expect-error -- a spread copy is not a local handle
+Local.read({ ...value });
+const structured = await Structured.mint({ entries: ['a'] });
+// @ts-expect-error -- portable evidence is deeply readonly
+Structured.encode(structured).entries.push('b');
+// @ts-expect-error -- the portable codec also returns frozen evidence
+z.encode(Structured.codec, structured).entries.push('b');
+z.decode(Structured.codec, Structured.encode(structured));
 // @ts-expect-error -- data and process modes differ even if identity and output data match
 Data.read(value);
 // @ts-expect-error -- process construction must not expose data-only creation
@@ -131,7 +164,7 @@ Local.encode(value);
 // @ts-expect-error -- portable process values must not expose data-only creation
 Reviewed.create('accepted');
 // @ts-expect-error -- data mode must not expose a designated process operation
-Data.establish('accepted');
+Data.mint('accepted');
 // @ts-expect-error -- a structural lookalike is not a process value
 Local.read({});
 const decoded: z.output<typeof Message> = await Message.parseAsync({ document: { event: 'review-event', claim: 'reviewed', text: 'accepted' } });
@@ -148,7 +181,7 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import * as A from './public-process/process-domain.js?sender';
 import * as B from './public-process/process-domain.js?receiver';
-const original = await A.Reviewed.establish('accepted');
+const original = await A.Reviewed.mint('accepted');
 const local = await B.Message.parseAsync({ document: A.Reviewed.encode(original) });
 assert.equal(B.Reviewed.is(original), false);
 assert.equal(B.Reviewed.is(local.document), true);

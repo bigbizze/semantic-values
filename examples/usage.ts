@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Sku, SensitiveText } from './domains.ts';
+import { Sku } from './domains.ts';
 import { Order, Bundle, readBundle } from './composition.ts';
 const sku = Sku.create('ab-123');
 console.log(Sku.read(sku), JSON.stringify(sku));
@@ -8,4 +8,3 @@ const wire = z.encode(Order, order);
 console.log(wire, Order.parse(JSON.parse(JSON.stringify(order))));
 const bundle = Bundle.create({ selected: 'ab-123', items: ['ab-123'] });
 console.log(readBundle(bundle).items.map(Sku.read));
-console.log(SensitiveText.encode(SensitiveText.create('example-only')));
