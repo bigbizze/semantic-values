@@ -1,7 +1,7 @@
 {
   "name": "semantic-values",
-  "version": "0.2.0",
-  "description": "Zod-native nominal semantic values with immutable data and native wire representations",
+  "version": "0.3.0",
+  "description": "Zod-native nominal semantic values as frozen plain data, plus process-established evidence",
   "license": "MIT",
   "type": "module",
   "engines": {

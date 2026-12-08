@@ -10,7 +10,7 @@ People familiar with a codebase carry some of this context in their heads. An AI
 
 You can document the rule: “Only use graphs produced by this validator.” But then every caller has to remember it. A comment doesn't stop someone from assembling the same object shape somewhere else.
 
-`defineSemantic` lets a function ask for a value whose construction went through a particular Zod schema. An ordinary object with matching properties cannot substitute for its nominal TypeScript type. The value's data is private and immutable, and reading or encoding it checks that it belongs to the definition.
+`defineSemantic` lets a function ask for a value whose construction went through a particular Zod schema. An ordinary object with matching properties cannot substitute for its nominal TypeScript type. The value is frozen plain data, so it survives JSON, React Server Component props, server actions and hot reload. Reading or encoding it checks that the data is still canonical for the schema.
 
 The checks still have to be right. The library makes callers go through them; it doesn't decide what a valid graph means for your application.
 
@@ -43,6 +43,7 @@ const sku = Sku.create(' ab-123 ');
 stockKey(sku);        // "AB-123"
 Sku.encode(sku);     // "AB-123"
 JSON.stringify(sku); // '"AB-123"'
+sku === 'AB-123';    // true: the value is the canonical data
 
 // stockKey('AB-123'); // TypeScript error: a string is not a Sku.
 ```
@@ -88,33 +89,13 @@ Sku.is(received.sku); // true
 
 Zod determines the external representation. A string stays a string; an object uses the shape you declared. The library doesn't add a contract name, version or wrapper around it. If your protocol needs a version, put one in its schema.
 
-Ordinary JSON also works: `JSON.stringify(order)` calls each semantic value's encoder. `JSON.parse` returns plain data. The receiving schema must validate it again before anyone can rely on its semantic type.
+`JSON.stringify(order)` writes the schema output, which is the wire form only when the schema has no transform. Use `z.encode` when they differ. `JSON.parse` returns untyped data. The receiving schema must parse it again before anyone can rely on its semantic type.
 
 ## Keep the guarantee where it belongs
 
-A value belongs to the definition instance that created it. A separately executed copy of that definition doesn't authenticate the original object. It can validate the encoded representation and create its own legitimate value instead. This needs no shared runtime identity or registry.
-
 These guarantees concern facts that can be checked from the data. A valid identifier doesn't prove that a database record currently exists. Reconstructing an artifact doesn't prove that someone previously reviewed it. Those claims need their own evidence or current checks.
 
-TypeScript assertions, `any`, and some copy operations can retain an apparent nominal type without retaining runtime membership. `read`, `encode` and codec encoding reject those copies. Don't treat an unchecked type annotation as runtime authentication.
-
-## Sensitive values
-
-A definition can refuse accidental JSON serialization without preventing deliberate transport:
-
-```ts
-const secretIdentity = Symbol('SensitiveText');
-const SensitiveText = defineSemantic(secretIdentity, {
-  schema: z.string().min(1),
-  sensitive: true,
-});
-
-const secret = SensitiveText.create('example-only');
-// JSON.stringify({ secret }); // Throws.
-SensitiveText.encode(secret);  // Deliberate disclosure is allowed.
-```
-
-Explicit Zod encoding also allows disclosure. This setting applies to the handle, not to plain data that has already been encoded.
+The brand on a data value exists only in TypeScript. A cast such as `'AB-123' as Sku` compiles and is not caught at runtime unless the data is invalid: `read`, `encode`, `is` and codec encoding check the data again and reject anything that is not canonical for the schema. A cast of valid data is accepted, because valid data is what the type promises. Use a lint rule to forbid casts to semantic types if that matters to you. Use a process definition when the claim is about how the value was made rather than what it contains.
 
 ## Use and documentation
 
@@ -126,12 +107,14 @@ npm install semantic-values zod
 
 The [API reference](docs/API.md) covers each operation, schema requirements, errors, immutability and composition. Runnable examples include a [validated dependency graph](examples/domains.ts) and an [outer invariant involving semantic children](examples/composition.ts).
 
-Ordinary JSON serialization is supported. Other protocols have their own rules. For React Server Component props, use explicit Zod encoding and receiving-side parsing; raw custom handles are not promised to work.
+Data values work wherever plain data works. Process values are local handles and do not cross serialization boundaries.
 
 For development, run `npm ci`, `npm run check` and `npm run example`. See the [publication procedure](https://github.com/bigbizze/semantic-values/blob/main/PUBLISHING.md) for release steps. Licensed under [MIT](LICENSE).
 
 ## Designated processes
 
-A valid document is not necessarily a reviewed document. `kind: 'process'` adds a separate construction route for claims that require a designated procedure. It exposes `establish`, not `create`; ordinary data validation cannot issue that stronger type. Local-only values have no decoding codec. A definition with evidence verification can reconstruct the claim through its codec without repeating the original procedure.
+A valid document is not necessarily a reviewed document. `kind: 'process'` adds a separate construction route for claims that require a designated procedure. It exposes `establish`, not `create`; ordinary data validation cannot issue that stronger type. Process values are opaque local handles with runtime membership, and implicit JSON of them always throws. Local-only values have no decoding codec. A definition with evidence verification can reconstruct the claim through its codec without repeating the original procedure.
 
-See [process definitions](docs/API.md#process-established-definitions) for the result contract, evidence requirements and async Zod behavior. Process-established definitions are included starting with 0.2.0.
+Evidence is about one subject. An operation that receives evidence and a subject should call `Type.confirm(evidence, subject)`. It throws unless the evidence covers that exact subject, so approval for payee B cannot be used to pay payee C.
+
+See [process definitions](docs/API.md#process-established-definitions) for the result contract, evidence requirements and async Zod behavior. See [migrating to 0.3.0](docs/API.md#migrating-from-020) for the breaking changes.

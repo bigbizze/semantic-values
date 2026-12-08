@@ -95,9 +95,9 @@ The synthetic service is not a production authority. Another environment needs a
 
 ## Runtime and transport boundaries
 
-Each definition owns its local membership. Re-evaluating a module does not adopt its previous handles. Data values cross boundaries as native representations; portable process values cross as evidence; the receiving definition constructs local handles. Local process handles have no restoration path.
+Since 0.3.0, data values are plain frozen data and cross any boundary that copies plain data, including JSON, React Server Component props, server actions and hot reload. Process values are local handles. Each definition owns its handles, and re-evaluating a module does not adopt the old ones. Implicit JSON of a process handle always throws. Portable process values cross only through explicit `encode` or `z.encode` and are verified again on receipt. Local process handles have no restoration path. The receiving side must establish them again.
 
-Use explicit composed encoding for React Server Component props where needed. Receiving-side parsing must run in the environment that owns the consuming definition. This experiment tests JSON, independently evaluated modules, and another Node process. It does not test a live Next.js deployment or integration with an application's existing action checks. No per-module adapter reconstruction or new framework integration is required by the evidence obtained.
+The Next.js fixture in `fixtures/nextjs` checks these boundaries against Next 16.
 
 Async verifiers require `portable.async: true` and Zod's async APIs. Synchronous misuse stops before starting the verifier. Callbacks use normal JavaScript Promise behavior. Deliberately corrupted Promises and maliciously replaced callback behavior are outside the contract.
 

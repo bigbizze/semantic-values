@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import * as mini from 'zod/mini';
 import { defineSemantic } from 'semantic-values';
-import { Identifier, Sku, DependencyGraph, SensitiveText } from '../examples/domains.ts';
+import { Identifier, Sku, DependencyGraph } from '../examples/domains.ts';
 import { Order, Bundle, readBundle } from '../examples/composition.ts';
 
 // Regression: native normalization and composed reconstruction must retain local membership and wire shapes.
@@ -16,40 +16,36 @@ test('native representations and nested schema composition', () => {
   assert.ok(Sku.is(Order.parse(wire).items[0]));
 });
 
-// Regression: TS-preserving copies, proxies and refined-union canaries must not bypass reverse membership checks.
-test('copies and borrowed serialization cannot authenticate', () => {
+// Regression: data values must survive framework copies (RSC props, server actions, reload), and checked
+// operations must refuse data that is not canonical for the schema, even when TypeScript was told otherwise.
+test('data values are plain canonical data', () => {
   const value = Sku.create('ab-123');
-  const borrowed = Object.getPrototypeOf(value).toJSON;
-  const candidates = [structuredClone(value), new Proxy(value, {}),
-    Object.create(Object.getPrototypeOf(value))];
-  const refined = z.union([Sku.codec, Identifier.codec]).refine(() => true);
-  for (const candidate of candidates) {
-    assert.equal(Sku.is(candidate), false);
-    assert.equal(Sku.codec.out.safeParse(candidate).success, false);
-    assert.throws(() => Sku.read(candidate as typeof value));
-    assert.throws(() => Sku.encode(candidate as typeof value));
-    assert.throws(() => borrowed.call(candidate));
-    assert.equal(z.safeEncode(refined, candidate as typeof value).success, false);
+  const graph = DependencyGraph.create({ nodes: ['a', 'b'], edges: [['a', 'b']] });
+  for (const copy of [structuredClone(graph), JSON.parse(JSON.stringify(graph))]) {
+    assert.ok(DependencyGraph.is(copy));
+    assert.deepEqual(DependencyGraph.read(copy), graph);
   }
+  assert.equal(value, 'AB-123');
+  assert.ok(Object.isFrozen(graph));
+  const refined = z.union([Sku.codec, Identifier.codec]).refine(() => true);
+  for (const forged of ['ab-123', ' AB-123', 'nope', { value: 'AB-123' }]) {
+    assert.equal(Sku.is(forged), false);
+    assert.equal(Sku.codec.out.safeParse(forged).success, false);
+    assert.throws(() => Sku.read(forged as typeof value), TypeError);
+    assert.throws(() => Sku.encode(forged as typeof value), TypeError);
+  }
+  assert.equal(z.safeEncode(refined, { bad: true } as never).success, false);
+  assert.throws(() => DependencyGraph.read({ nodes: ['a'], edges: [['a', 'x']] } as never), TypeError);
   assert.equal(z.encode(refined, value), 'AB-123');
-  assert.equal(Sku.codec.out.parse(value), value);
 });
 
-// Regression: input aliases, schema-output aliases and observations must not mutate retained meaning or encoding.
+// Regression: input aliases and observations must not mutate retained meaning or encoding.
 test('detached snapshots and structured invariants', () => {
   const input = { nodes: ['a', 'b'], edges: [['a', 'b']] };
   const graph = DependencyGraph.create(input);
   input.nodes.length = 0;
   assert.deepEqual(DependencyGraph.encode(graph), { nodes: ['a', 'b'], edges: [['a', 'b']] });
   assert.throws(() => (DependencyGraph.read(graph).nodes as string[]).push('x'));
-  const alias = { list: ['a'] };
-  const identity = Symbol();
-  const type = defineSemantic(identity, { schema: z.codec(z.object({ list: z.array(z.string()) }),
-    z.object({ list: z.array(z.string()) }), { decode: () => alias, encode: x => x }) });
-  const minted = type.create(alias);
-  alias.list.push('b');
-  assert.deepEqual(type.read(minted), { list: ['a'] });
-  assert.deepEqual(type.encode(minted), { list: ['a'] });
 });
 
 // Regression: invalid nested data must be Zod failures with useful outer paths and no schema-provided secrets.
@@ -76,14 +72,6 @@ test('encodability and replay are checked before minting', () => {
   assert.throws(() => invalidWire.create('x'), /encode and reconstruct/);
 });
 
-// Regression: explicit composition encoding may disclose sensitive children but implicit JSON must still refuse.
-test('sensitive values and redacted failures', () => {
-  const schema = z.object({ secret: SensitiveText.codec });
-  const value = schema.parse({ secret: 'example-only' });
-  assert.throws(() => JSON.stringify(value), /Implicit JSON is disabled/);
-  assert.deepEqual(z.encode(schema, value), { secret: 'example-only' });
-});
-
 // Regression: retaining plain child wires must still establish the outer relation after canonicalization.
 test('outer invariant checks canonical child meanings', () => {
   const bundle = Bundle.create({ selected: 'ab-123', items: ['ab-123', 'cd-456'] });
@@ -91,13 +79,13 @@ test('outer invariant checks canonical child meanings', () => {
   assert.throws(() => Bundle.create({ selected: 'ab-123', items: ['ab-123', 'AB-123'] }), z.ZodError);
 });
 
-// Regression: output custom checks must not attach rejected sensitive inputs even when reporting input is requested.
+// Regression: output custom checks must not attach rejected inputs even when reporting input is requested.
 test('Zod errors keep semantic leaf input redacted', () => {
   const invalid = 'example-private';
-  const schema = z.object({ nested: z.array(SensitiveText.codec) });
+  const schema = z.object({ nested: z.array(Sku.codec) });
   const nested = z.safeEncode(schema, { nested: [invalid as never] }, { reportInput: true });
   const decoded = z.safeDecode(z.object({ nested: z.array(Sku.codec) }), { nested: [invalid] }, { reportInput: true });
-  const output = SensitiveText.codec.out.safeParse(invalid, { reportInput: true });
+  const output = Sku.codec.out.safeParse(invalid, { reportInput: true });
   for (const result of [nested, decoded, output]) {
     assert.equal(result.success, false);
     if (!result.success) assert.equal(JSON.stringify(result.error).includes(invalid), false);
@@ -124,7 +112,7 @@ test('JSON number loss and unstable canonical encoding cannot mint', () => {
     decode: () => -0, encode: () => '-0' as const,
   }) });
   const value = lossless.create('-0');
-  assert.ok(Object.is(lossless.read(lossless.create(JSON.parse(JSON.stringify(value)))), -0));
+  assert.ok(Object.is(lossless.read(lossless.create(JSON.parse(JSON.stringify(lossless.encode(value))))), -0));
   const changed = defineSemantic(id, { schema: z.codec(z.string(), z.number(), {
     decode: text => text === 'negative' ? -0 : 0, encode: () => 'positive',
   }) });

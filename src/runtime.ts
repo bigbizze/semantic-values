@@ -35,41 +35,48 @@ export function stable<S extends core.$ZodType>(schema: S, input: unknown) {
   return { data, wire: wire as core.input<S> };
 }
 
-export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: ReadonlyData<core.output<S>>): ReadonlyData<core.output<S>> {
-  const original = snapshotOutput(subject);
-  const { data } = stable(schema, core.encode(schema, original as core.output<S>));
-  if (!equalData(original, data as PlainData)) refusal('Verification must return the exact canonical subject');
-  return data;
+// Canonical output: the value re-encodes and reconstructs to exactly itself.
+export function canonical<S extends core.$ZodType>(schema: S, value: unknown): { data: ReadonlyData<core.output<S>>; wire: core.input<S> } | undefined {
+  let original: PlainData;
+  try { original = frozenCopy(value); } catch (error) { if (error instanceof SnapshotError) return undefined; throw error; }
+  try {
+    const result = stable(schema, core.encode(schema, original as core.output<S>));
+    return equalData(original, result.data as PlainData) ? result : undefined;
+  } catch (error) {
+    if (expected(error) || error instanceof TypeError) return undefined;
+    throw error;
+  }
 }
 
-export function runtime<T, Value extends object, Wire>(portable: boolean, sensitive: boolean) {
+export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: ReadonlyData<core.output<S>>): ReadonlyData<core.output<S>> {
+  const result = canonical(schema, subject);
+  if (!result) refusal('Verification must return the exact canonical subject');
+  return result.data;
+}
+
+export function evidenceRuntime<T, Value extends object, Wire>() {
   const members = new WeakMap<object, { data: ReadonlyData<T>; wire: Wire }>();
   function is(value: unknown): value is Value {
     return typeof value === 'object' && value !== null && members.has(value);
   }
   function member(value: Value) {
-    const retained = members.get(value);
-    if (!retained) throw new TypeError('Expected local semantic value');
+    const retained = typeof value === 'object' && value !== null ? members.get(value) : undefined;
+    if (!retained) throw new TypeError('Expected local evidence');
     return retained;
   }
-  function read(value: Value): ReadonlyData<T> { return member(value).data; }
-  function encode(value: Value): Wire { return member(value).wire; }
-  function toJSON(this: Value): Wire {
-    const retained = member(this);
-    if (!portable) throw new TypeError('Local-only semantic values cannot be serialized');
-    if (sensitive) throw new TypeError('Implicit JSON is disabled; call Type.encode(value) deliberately');
-    return retained.wire;
+  function refuse(): never {
+    throw new TypeError('Evidence cannot be serialized implicitly; send the subject or call Type.encode deliberately');
   }
-  const prototype = Object.freeze(Object.create(null, { toJSON: { value: toJSON } }));
+  const prototype = Object.freeze(Object.create(null, { toJSON: { value: refuse } }));
   const valueSchema = z.custom<Value>().check(context => {
-    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected local semantic value' });
+    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected local evidence' });
   });
   function issue(data: ReadonlyData<T>, wire: Wire): Value {
     const value = Object.freeze(Object.create(prototype)) as Value;
     members.set(value, { data, wire });
     return value;
   }
-  function codec(construct: (input: unknown) => Value | Promise<Value>, asynchronous = false): SemanticCodec<Value, Wire> {
+  function codec(construct: (input: unknown) => Value | Promise<Value>, asynchronous: boolean): SemanticCodec<Value, Wire> {
     const input = z.custom<Wire>();
     // Native Zod check stops sync parsing before any async verifier can start or reject.
     const guardedInput = asynchronous ? input.check(async () => {}) : input;
@@ -88,12 +95,12 @@ export function runtime<T, Value extends object, Wire>(portable: boolean, sensit
       encode(value, context) {
         // Refined-union canaries may skip output checks, so this guard is also required.
         if (!is(value)) {
-          context.issues.push({ code: 'custom', input: undefined, message: 'Expected local semantic value' });
+          context.issues.push({ code: 'custom', input: undefined, message: 'Expected local evidence' });
           return z.NEVER;
         }
-        return encode(value);
+        return member(value).wire;
       },
     });
   }
-  return { issue, read, encode, is, valueSchema, codec };
+  return { issue, is, valueSchema, codec, read: (value: Value) => member(value).data, encode: (value: Value) => member(value).wire };
 }

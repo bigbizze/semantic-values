@@ -4,6 +4,6 @@ import { UserId } from '../domain/user-id.ts';
 
 export function submitPayment(authorized: AuthorizedPayment, payee: UserId, amountCents: number): void {
   const evidence = AuthorizedPayment.read(authorized);
-  if (evidence.payee !== UserId.read(payee)) throw new Error('Evidence covers a different payee');
-  insert('payments', { actor: evidence.actor, payee: evidence.payee, amountCents });
+  const checked = AuthorizedPayment.confirm(authorized, { actor: evidence.actor, payee: UserId.read(payee) });
+  insert('payments', { actor: checked.actor, payee: checked.payee, amountCents });
 }

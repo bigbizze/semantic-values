@@ -18,5 +18,3 @@ export const DependencyGraph = defineSemantic(graphIdentity, {
       graph.edges.every(([from, to]) => from !== to && graph.nodes.includes(from) && graph.nodes.includes(to)),
     { message: 'Nodes must be distinct and edges must reference different existing nodes' }),
 });
-const sensitiveIdentity = Symbol('SensitiveText');
-export const SensitiveText = defineSemantic(sensitiveIdentity, { schema: z.string().min(1), sensitive: true });

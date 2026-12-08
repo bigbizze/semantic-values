@@ -32,7 +32,7 @@ test('local establishment is explicit, once-only and immutable', async () => {
   assert.equal('create' in Type, false); assert.equal('codec' in Type, false); assert.equal('encode' in Type, false);
   assert.equal(Type.valueSchema.safeParse(input).success, false);
   assert.equal(z.object({ checked: Type.valueSchema }).parse({ checked: value }).checked, value);
-  assert.throws(() => JSON.stringify(value), /Local-only/);
+  assert.throws(() => JSON.stringify(value), /cannot be serialized/);
   for (const copy of [Object.create(Object.getPrototypeOf(value))]) {
     assert.equal(Type.is(copy), false); assert.throws(() => Type.read(copy as typeof value));
     assert.equal(Type.valueSchema.safeParse(copy).success, false);
@@ -62,7 +62,7 @@ test('generic and protected native classes enforce the same review boundary', as
     assert.equal(Receiver.is(value), false); assert.throws(() => Receiver.read(value));
     assert.equal(Receiver.codec.safeParse(value).success, false);
     assert.equal(z.safeEncode(Receiver.codec, value).success, false);
-    const local = Receiver.codec.parse(JSON.parse(JSON.stringify(value)));
+    const local = Receiver.codec.parse(JSON.parse(JSON.stringify(wire)));
     assert.equal(Receiver.is(local), true); assert.equal(service.calls, 1);
     for (const invalid of [{ ...wire, document: { title: 'B', body: 'accepted' } }]) {
       assert.equal(Receiver.codec.safeParse(invalid).success, false);
@@ -89,7 +89,7 @@ test('generic and protected native classes enforce the same review boundary', as
 });
 
 // Regression: async evidence must compose with Zod and never turn synchronous misuse into an authenticated result.
-test('async codecs, nested errors, sensitive encoding and trusted callback capture', async () => {
+test('async codecs, nested errors, explicit encoding and trusted callback capture', async () => {
   const service = reviewService();
   const Type = reviewedDocument(service, true);
   const originalVerifier = service.verify;
@@ -108,13 +108,26 @@ test('async codecs, nested errors, sensitive encoding and trusted callback captu
   const identity = Symbol();
   service.verify = originalVerifier;
   const portable = { schema: EvidenceSchema, verify: service.verify };
-  const Sensitive = defineSemantic(identity, { kind: 'process', schema: DocumentSchema, sensitive: true, establish: service.review, portable });
-  const value = await Sensitive.establish({ title: 'A', body: 'accepted' });
-  assert.throws(() => JSON.stringify({ value }), /Implicit JSON/);
-  assert.deepEqual(z.encode(Sensitive.codec, value), Sensitive.encode(value));
+  const Reviewed = defineSemantic(identity, { kind: 'process', schema: DocumentSchema, establish: service.review, portable });
+  const value = await Reviewed.establish({ title: 'A', body: 'accepted' });
+  assert.throws(() => JSON.stringify({ value }), /cannot be serialized/);
+  assert.deepEqual(z.encode(Reviewed.codec, value), Reviewed.encode(value));
   portable.verify = () => ({ ok: true, subject: { title: 'forged', body: 'forged' } });
-  assert.equal(Sensitive.codec.safeParse({ ...Sensitive.encode(value), event: 'unknown' }).success, false);
+  assert.equal(Reviewed.codec.safeParse({ ...Reviewed.encode(value), event: 'unknown' }).success, false);
+});
 
+// Regression: evidence for one subject must not authorize an operation on another (pay payee B, use for payee C).
+test('evidence is bound to its subject', async () => {
+  const approvedIdentity = Symbol('Approved');
+  const Approved = defineSemantic(approvedIdentity, { kind: 'process', schema: z.object({ payee: z.string(), cents: z.number().int() }),
+    establish: data => ({ ok: data.cents < 1000 }) });
+  const approval = await Approved.establish({ payee: 'B', cents: 500 });
+  assert.equal(Approved.covers(approval, { payee: 'B', cents: 500 }), true);
+  assert.equal(Approved.covers(approval, { payee: 'C', cents: 500 }), false);
+  assert.equal(Approved.covers(approval, 'not a payment'), false);
+  assert.deepEqual(Approved.confirm(approval, { cents: 500, payee: 'B' }), { payee: 'B', cents: 500 });
+  assert.throws(() => Approved.confirm(approval, { payee: 'C', cents: 500 }), z.ZodError);
+  assert.throws(() => Approved.confirm({} as typeof approval, { payee: 'B', cents: 500 }), TypeError);
 });
 
 // Regression: evidence for a different valid document must not be accepted during initial establishment.
