@@ -1,0 +1,2 @@
+[rules]
+entries = ["lintai-rules/definitions.ts", "lintai-rules/producers.ts", "lintai-rules/writes.ts"]
