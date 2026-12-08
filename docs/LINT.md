@@ -44,7 +44,7 @@ Then run `npx lintai --workspace-root .`. Leave out any rule you don't want. To 
 
 `semantic.writes-through-operations` checks each entry in `writes` on its own. If an entry can't be found as an exported function declaration in that file, for example because the function was renamed or moved, the run fails. That way, renaming a write function can't quietly switch the rule off for it. Write functions must be declared with `function`. An exported arrow function, such as `export const insert = () => ...`, also fails the run, because lintai links calls to the arrow function and not to the variable, so the rule couldn't see its callers.
 
-`semantic.mint-confirmed` finds mint parameters by their type: any parameter whose type is `Mint`. A function that only passes a mint on to another function still has to call `confirm` or `covers`, or be in an exempt file.
+`semantic.mint-confirmed` finds mint parameters by their type. A parameter counts if its type is a `Mint`, or if it holds a mint in a union (`p?: Approved`, `Approved | null`), an array, a tuple or an inline object type (`{ approval: Approved }`). A function that only passes a mint on to another function still has to call `confirm` or `covers`, or be in an exempt file.
 
 ## What the rules don't catch
 
@@ -52,7 +52,7 @@ Then run `npx lintai --workspace-root .`. Leave out any rule you don't want. To 
 - Calls that TypeScript can't resolve, for example calls through `any`. The rules only see calls that TypeScript links to a declaration.
 - Whether the check in a producer is correct. Test the producers.
 - Some cases in `semantic.mint-confirmed`, because of the facts lintai 0.11.2 provides:
-  - Only parameters whose type is exactly a `Mint` count. An optional parameter (`p?: Approved`), a nullable one (`Approved | null`) or a mint inside an object parameter is not checked.
+  - A mint inside a named interface or class type is not checked, because lintai doesn't list the members of those types. Use an inline object type, or pass the mint as its own parameter.
   - A function that takes two mints passes if it calls `confirm` or `covers` once, even if it never checks the second mint.
   - The `confirm` call must be in the function's own body. A call inside a callback, such as `items.map(item => Approved.confirm(p, item))`, belongs to the callback, so the outer function is reported. Move the call out of the callback, or exempt the file.
 
