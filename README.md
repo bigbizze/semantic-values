@@ -101,7 +101,7 @@ Types and the runtime cannot tell which module made a call. The package ships [l
 
 ## Use and documentation
 
-The package is `semantic-values`. It requires Node 24 or newer and Zod `^4.6.7`:
+The package is `semantic-values`. It requires Node 22 or newer and Zod `^4.6.7`:
 
 ```sh
 npm install semantic-values zod
