@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type * as core from 'zod/v4/core';
-import { canonical, dataOf, evidenceRuntime, expected, refusal, stable, verifiedSubject } from './runtime.js';
-import { equalData, type PlainData } from './plain-data.js';
+import { cachedBrandCheck, canonical, dataOf, evidenceRuntime, expected, refusal, stable, verifiedSubject } from './runtime.js';
+import { canonicalCopy, frozenCopy, equalData, SnapshotError, type PlainData } from './plain-data.js';
 
 declare const nominal: unique symbol;
 type Nominal<T, Id extends symbol, Kind> = { readonly [nominal]: readonly [T, Id, Kind] };
@@ -71,17 +71,25 @@ export function defineMint<S extends core.$ZodType, E extends core.$ZodType, Id 
 
 function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
   type Value = Brand<core.output<S>, Id>;
+  const decode = cachedBrandCheck(frozenCopy, data => stable(schema, data));
+  const check = cachedBrandCheck(canonicalCopy, data => canonical(schema, data));
+  function inspect(value: unknown) {
+    try { return check(value); }
+    catch (error) { if (error instanceof SnapshotError) return undefined; throw error; }
+  }
   const valueSchema = z.custom<Value>().check(context => {
-    if (!canonical(schema, context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected canonical brand data' });
+    const result = inspect(context.value);
+    if (result) context.value = result.data as unknown as Value;
+    else context.issues.push({ code: 'custom', input: undefined, message: 'Expected canonical brand data' });
   });
   function checked(value: unknown) {
-    const result = canonical(schema, value);
+    const result = inspect(value);
     if (!result) throw new TypeError('Expected canonical brand data');
     return result;
   }
   const codec: SemanticCodec<Value, core.input<S>> = z.codec(z.custom<core.input<S>>(), valueSchema, {
     decode(input, context) {
-      try { return stable(schema, input).data as unknown as Value; }
+      try { return decode(input).data as unknown as Value; }
       catch (error) {
         if (!expected(error)) throw error;
         context.issues.push({ code: 'custom', input: undefined, message: 'Invalid brand value' });
@@ -89,7 +97,7 @@ function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
       }
     },
     encode(value, context) {
-      const result = canonical(schema, value);
+      const result = inspect(value);
       if (!result) { context.issues.push({ code: 'custom', input: undefined, message: 'Expected canonical brand data' }); return z.NEVER; }
       return result.wire;
     },
@@ -99,7 +107,7 @@ function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
     create: (input: unknown) => codec.parse(input),
     read: (value: Value) => checked(value).data,
     encode: (value: Value) => checked(value).wire,
-    is: (input: unknown): input is Value => canonical(schema, input) !== undefined,
+    is: (input: unknown): input is Value => inspect(input) !== undefined,
   });
 }
 

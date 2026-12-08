@@ -213,6 +213,6 @@ test('a mint from another copy of its definition is refused and says so', async 
   const second = defineMint(secondCopy, options);
   const value = await first.mint('doc');
   assert.equal(second.is(value), false);
-  assert.throws(() => second.confirm(value as never, 'doc'), /different copy of its definition module/);
+  assert.throws(() => second.confirm(value as never, 'doc'), /belongs to a different definition/);
   assert.equal(second.valueSchema.safeParse(value).success, false);
 });

@@ -12,6 +12,7 @@ export function Scenario(props) {
   const [decoded] = useState(() => (scenario === 'hydrate-state' || scenario === 'hmr' ? attempt(() => adapter.decode(props.wire)) : null));
   const renders = useRef(0);
   const effectRuns = useRef(0);
+  const sampleComplete = useRef(false);
   const previous = useRef(null);
   renders.current += 1;
   const perRender = scenario === 'identity-deps' ? adapter.decode(props.wire) : null;
@@ -20,12 +21,15 @@ export function Scenario(props) {
   useEffect(() => setMounted(adapter.evaluation));
 
   useEffect(() => {
-    if (scenario !== 'identity-deps') return;
+    if (scenario !== 'identity-deps' || sampleComplete.current) return;
     effectRuns.current += 1;
     const sameIdentity = previous.current === null ? null : previous.current === perRender;
     previous.current = perRender;
     if (tick < 3) setTick(tick + 1);
-    else setResult({ lastSameIdentity: sameIdentity, effectRuns: effectRuns.current, renders: renders.current });
+    else {
+      sampleComplete.current = true;
+      setResult({ lastSameIdentity: sameIdentity, effectRuns: effectRuns.current, renders: renders.current });
+    }
   }, [perRender, tick]);
 
   useEffect(() => {

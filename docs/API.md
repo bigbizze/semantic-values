@@ -83,7 +83,7 @@ Checks the value in the same way as `read`, and returns its wire form, frozen. I
 
 ## `Type.is(input)`
 
-A TypeScript type guard. It returns `true` when the input is already canonical data for the schema. It doesn't fix up the input. Two definitions with the same schema accept the same data at runtime; only TypeScript keeps them apart.
+A TypeScript type guard. It returns `true` when the input is already canonical data for the schema. It rejects accessors, hidden properties, symbol keys and extra array properties because copying those inputs can change what the caller reads. Two definitions with the same schema accept the same data at runtime; only TypeScript keeps them apart.
 
 ## JSON
 
@@ -109,7 +109,7 @@ Use an ordinary Zod schema when you only need validation. Use `z.codec` when you
 
 Your schema callbacks must be synchronous, and must return the same result every time for the same input, with no side effects. They may receive frozen data. The library checks one repeat during construction, but it can't prove that your callbacks will always behave.
 
-The library runs your schema more than once. `create` and `codec.parse` parse and encode it twice to build the value, and Zod then checks the result once more. `read`, `encode` and `is` encode the value, then parse and encode it twice more. `z.encode` on the codec does that check before and inside the codec. Nested brands run their own schemas inside these passes, so keep callbacks cheap.
+The library runs your schema more than once. `create` and `codec.parse` parse and encode it twice to build the value, and Zod then checks the result once more. `read`, `encode` and `is` encode the value, then parse and encode it twice more. `z.encode` on the codec does that check before and inside the codec. During a synchronous brand check, nested brand codecs reuse results for identical snapshots. Each new top-level check runs the schema again.
 
 | What went wrong | What you get |
 | --- | --- |
@@ -180,7 +180,7 @@ Each successful `mint` call returns a new handle that holds the exact data that 
 
 A local mint definition has the methods `mint`, `read`, `is`, `covers`, `confirm` and `valueSchema`. It has no `create`, `encode` or `codec`. A mint is an opaque handle: a frozen object that the definition remembers issuing. Casts, copies, proxies, and handles from an older copy of a module after a reload are all rejected. `valueSchema` is a Zod schema that accepts existing handles, so you can put one in a Zod object; it can't make a new handle from data. `JSON.stringify` on any mint throws. You can still read the data out of a mint on purpose, but the plain data you get doesn't carry the mint's claim.
 
-A mint is only valid in the copy of its definition module that made it. A bundler can load one module more than once in the same process. For example, Next.js can bundle a module separately for each server layer. A mint made by one copy is rejected by the other, and the error says that the mint came from a different copy. This is on purpose: the only way to accept it would be a key that all code in the process can read, and then any code could make the mint. Make and confirm a mint in the same request, and don't keep mints in shared caches such as `globalThis`. If a mint must cross module copies, use a portable mint: encode it on one side and decode it on the other, which runs `verify` again.
+A mint is only valid in the copy of its definition module that made it. A bundler can load one module more than once in the same process. For example, Next.js can bundle a module separately for each server layer. A mint made by one copy is rejected by the other, and the error reports that the mint belongs to a different definition. This is on purpose: the only way to accept it would be a key that all code in the process can read, and then any code could make the mint. Make and confirm a mint in the same request, and don't keep mints in shared caches such as `globalThis`. If a mint must cross module copies, use a portable mint: encode it on one side and decode it on the other, which runs `verify` again.
 
 ### Checking that a mint is for this subject
 

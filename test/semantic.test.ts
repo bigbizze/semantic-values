@@ -152,3 +152,29 @@ test('programmer TypeErrors propagate from checks of existing data', () => {
   assert.throws(() => Text.codec.out.safeParse(value), error => error === typeBug);
   assert.throws(() => z.safeEncode(Text.codec, value), error => error === typeBug);
 });
+
+test('checking canonical objects rejects fields a snapshot would omit or invoke', () => {
+  const identity = Symbol('Item');
+  const Item = defineBrand(identity, { schema: z.object({ note: z.string().optional() }) });
+  for (const input of [Object.defineProperty({}, 'note', { value: 42 }), { get note() { return 'changes'; } }]) {
+    assert.equal(Item.is(input), false);
+    assert.equal(Item.codec.out.safeParse(input).success, false);
+  }
+  const input = { note: 'accepted' };
+  const parsed = Item.codec.out.parse(input);
+  input.note = 'changed';
+  assert.equal(parsed.note, 'accepted');
+  assert.ok(Object.isFrozen(parsed));
+});
+
+test('composed brand validation bounds repeated checks within one operation', () => {
+  const id = Symbol('Leaf');
+  let calls = 0;
+  const Leaf = defineBrand(id, { schema: z.string().refine(() => { calls++; return true; }) });
+  const middle = Symbol('Middle');
+  const Middle = defineBrand(middle, { schema: z.object({ x: Leaf.codec }) });
+  const outer = Symbol('Outer');
+  const Outer = defineBrand(outer, { schema: z.object({ x: Middle.codec }) });
+  Outer.create({ x: { x: 'a' } });
+  assert.ok(calls > 0 && calls < 100, `leaf callback ran ${calls} times`);
+});

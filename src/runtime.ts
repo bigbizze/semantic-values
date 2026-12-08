@@ -35,13 +35,37 @@ export function stable<S extends core.$ZodType>(schema: S, input: unknown) {
   return { data, wire: wire as core.input<S> };
 }
 
+// Nested brand codecs repeat the same checks during an enclosing schema's replay.
+// Keep successful results only until that synchronous validation returns.
+let activeChecks: Map<symbol, Map<string, unknown>> | undefined;
+export function cachedBrandCheck<R>(snapshot: (value: unknown) => PlainData, check: (data: PlainData) => R) {
+  const id = Symbol();
+  return (value: unknown): R => {
+    const data = snapshot(value);
+    if (!activeChecks) {
+      activeChecks = new Map();
+      try { return check(data); }
+      finally { activeChecks = undefined; }
+    }
+    // JSON preserves snapshot key order. Escape the sentinel used for signed zero.
+    const key = JSON.stringify(data, (_, item: unknown) => {
+      if (Object.is(item, -0)) return '\0';
+      return typeof item === 'string' && item.startsWith('\0') ? '\0' + item : item;
+    });
+    let results = activeChecks.get(id);
+    if (!results) activeChecks.set(id, results = new Map());
+    if (results.has(key)) return results.get(key) as R;
+    const result = check(data);
+    results.set(key, result);
+    return result;
+  };
+}
+
 // Canonical output: the value re-encodes and reconstructs to exactly itself.
-export function canonical<S extends core.$ZodType>(schema: S, value: unknown): { data: ReadonlyData<core.output<S>>; wire: core.input<S> } | undefined {
-  let original: PlainData, encoded: unknown;
+export function canonical<S extends core.$ZodType>(schema: S, original: PlainData): { data: ReadonlyData<core.output<S>>; wire: core.input<S> } | undefined {
+  let encoded: PlainData;
   try {
-    original = frozenCopy(value);
-    encoded = core.encode(schema, original as core.output<S>);
-    frozenCopy(encoded, true);
+    encoded = frozenCopy(core.encode(schema, original as core.output<S>), true);
   } catch (error) {
     if (expected(error)) return undefined;
     throw error;
@@ -66,7 +90,7 @@ export function evidenceRuntime<T, Value extends object, Wire>(name: string) {
   function unknownMessage(value: unknown): string {
     const other = typeof value === 'object' && value !== null ? (value as Record<symbol, unknown>)[mintName] : undefined;
     if (other !== name) return 'Expected local mint';
-    return `This ${name} mint was created by a different copy of its definition module, such as another Next.js server layer or bundle. Create and confirm a mint in the same module copy, or use a portable mint and decode its evidence on the other side.`;
+    return `This ${name} mint belongs to a different definition. Another copy of the module, such as a separate Next.js server bundle, can cause this. Create and confirm a mint in the same module copy, or use a portable mint and decode its evidence on the other side.`;
   }
   function member(value: Value) {
     const retained = typeof value === 'object' && value !== null ? members.get(value) : undefined;

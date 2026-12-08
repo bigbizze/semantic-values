@@ -5,7 +5,7 @@ Next.js copies data between the server and the browser in several ways, and a va
 ## Run
 
 ```sh
-cd ../.. && npm run build && npm pack --pack-destination fixtures/nextjs/vendor
+cd ../.. && mkdir -p fixtures/nextjs/vendor && npm run build && npm pack --pack-destination fixtures/nextjs/vendor
 cd fixtures/nextjs && mv vendor/semantic-values-*.tgz vendor/semantic-values.tgz && npm install
 # npm caches file: tarballs by their hash. After you pack again, move node_modules/semantic-values
 # somewhere else and run:
