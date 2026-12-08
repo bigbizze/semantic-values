@@ -16,7 +16,9 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "docs/API.md"
+    "lint",
+    "docs/API.md",
+    "docs/LINT.md"
   ],
   "scripts": {
     "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\" && tsc -p tsconfig.build.json",
@@ -33,7 +35,8 @@
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@lintai/sdk": "^0.11.2"
   },
   "repository": {
     "type": "git",
@@ -46,5 +49,10 @@
   "homepage": "https://github.com/bigbizze/semantic-values#readme",
   "bugs": {
     "url": "https://github.com/bigbizze/semantic-values/issues"
+  },
+  "peerDependenciesMeta": {
+    "@lintai/sdk": {
+      "optional": true
+    }
   }
 }

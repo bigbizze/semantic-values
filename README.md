@@ -95,7 +95,9 @@ Zod determines the external representation. A string stays a string; an object u
 
 These guarantees concern facts that can be checked from the data. A valid identifier doesn't prove that a database record currently exists. Reconstructing an artifact doesn't prove that someone previously reviewed it. Those claims need their own evidence or current checks.
 
-The brand on a data value exists only in TypeScript. A cast such as `'AB-123' as Sku` compiles and is not caught at runtime unless the data is invalid: `read`, `encode`, `is` and codec encoding check the data again and reject anything that is not canonical for the schema. A cast of valid data is accepted, because valid data is what the type promises. Use a lint rule to forbid casts to semantic types if that matters to you. Use a process definition when the claim is about how the value was made rather than what it contains.
+The brand on a data value exists only in TypeScript. A cast such as `'AB-123' as Sku` compiles and is not caught at runtime unless the data is invalid: `read`, `encode`, `is` and codec encoding check the data again and reject anything that is not canonical for the schema. A cast of valid data is accepted, because valid data is what the type promises. Use a process definition when the claim is about how the value was made rather than what it contains.
+
+Types and the runtime cannot tell which module made a call. The package ships [lintai rules](docs/LINT.md) for that: where definitions may live, which modules may call `establish`, that functions taking evidence call `confirm`, and which modules may call your writes.
 
 ## Use and documentation
 

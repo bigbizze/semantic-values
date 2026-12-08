@@ -1,2 +1,11 @@
 [rules]
-entries = ["lintai-rules/definitions.ts", "lintai-rules/producers.ts", "lintai-rules/writes.ts"]
+entries = ["node_modules/semantic-values/lint/definitions.ts", "node_modules/semantic-values/lint/evidence-producers.ts", "node_modules/semantic-values/lint/evidence-confirmed.ts", "node_modules/semantic-values/lint/writes-through-operations.ts"]
+
+[rule."semantic.definitions"]
+options = { definitionGlobs = ["src/domain/**", "src/auth/**"] }
+
+[rule."semantic.evidence-producers"]
+options = { producerGlobs = ["src/auth/**"] }
+
+[rule."semantic.writes-through-operations"]
+options = { writes = [{ file = "src/db/client.ts", name = "insert" }], operationGlobs = ["src/payments/**"] }
