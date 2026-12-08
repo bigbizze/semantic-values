@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "probe": "node run.mjs"
+    "probe": "node runtime.ts"
   },
   "dependencies": {
     "@lintai/cli": "0.11.2",

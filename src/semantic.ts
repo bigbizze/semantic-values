@@ -54,7 +54,8 @@ function removed(options: object) {
   if ('sensitive' in options) throw new TypeError('The sensitive option was removed in 0.3.0');
   if ('kind' in options) throw new TypeError('The kind option was removed in 0.3.0; use defineBrand or defineMint');
 }
-export function defineBrand<S extends core.$ZodType, Id extends symbol>(identity: Identity<Id>, options: BrandOptions<S>): BrandDefinition<core.output<S>, core.input<S>, Id> {
+type NonNullableOutput<S extends core.$ZodType> = null extends core.output<S> ? never : undefined extends core.output<S> ? never : S;
+export function defineBrand<S extends core.$ZodType, Id extends symbol>(identity: Identity<Id>, options: BrandOptions<NonNullableOutput<S>>): BrandDefinition<core.output<S>, core.input<S>, Id> {
   void identity;
   removed(options);
   if ('check' in options || 'portable' in options || 'establish' in options) throw new TypeError('Brands have no check; use defineMint');

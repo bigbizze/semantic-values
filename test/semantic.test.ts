@@ -137,3 +137,18 @@ test('encoder and replay programmer exceptions propagate', () => {
   }) });
   assert.throws(() => replay.codec.safeParse('x'), error => error === bug);
 });
+
+// Regression: checking existing data must not turn a broken schema into a quiet false or a validation refusal.
+test('programmer TypeErrors propagate from checks of existing data', () => {
+  const typeBug = new TypeError('callback bug');
+  let broken = false;
+  const textIdentity = Symbol("Text");
+  const Text = defineBrand(textIdentity, { schema: z.codec(z.string(), z.string(), {
+    decode: x => x, encode: x => { if (broken) throw typeBug; return x; },
+  }) });
+  const value = Text.create('x');
+  broken = true;
+  assert.throws(() => Text.is(value), error => error === typeBug);
+  assert.throws(() => Text.codec.out.safeParse(value), error => error === typeBug);
+  assert.throws(() => z.safeEncode(Text.codec, value), error => error === typeBug);
+});

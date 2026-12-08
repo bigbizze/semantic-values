@@ -26,4 +26,4 @@ export default rule<z.infer<typeof config>>('semantic.mint-confirmed')
       mint_type(Type), !checks(Fn), !exempt(File).
   `)
   .report('violation')
-  .message(row => `${row.Name} in ${row.File} accepts a mint but never calls confirm or covers on it`);
+  .message(row => `${row.Name} in ${row.File} accepts a mint but never calls confirm or covers in its own body`);

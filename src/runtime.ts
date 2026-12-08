@@ -37,19 +37,21 @@ export function stable<S extends core.$ZodType>(schema: S, input: unknown) {
 
 // Canonical output: the value re-encodes and reconstructs to exactly itself.
 export function canonical<S extends core.$ZodType>(schema: S, value: unknown): { data: ReadonlyData<core.output<S>>; wire: core.input<S> } | undefined {
-  let original: PlainData;
-  try { original = frozenCopy(value); } catch (error) { if (error instanceof SnapshotError) return undefined; throw error; }
+  let original: PlainData, encoded: unknown;
   try {
-    const result = stable(schema, core.encode(schema, original as core.output<S>));
-    return equalData(original, result.data as PlainData) ? result : undefined;
+    original = frozenCopy(value);
+    encoded = core.encode(schema, original as core.output<S>);
+    frozenCopy(encoded, true);
   } catch (error) {
-    if (expected(error) || error instanceof TypeError) return undefined;
+    if (expected(error)) return undefined;
     throw error;
   }
+  const result = stable(schema, encoded);
+  return equalData(original, result.data as PlainData) ? result : undefined;
 }
 
 export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: ReadonlyData<core.output<S>>): ReadonlyData<core.output<S>> {
-  const result = canonical(schema, subject);
+  const result = canonical(schema, snapshotOutput(subject));
   if (!result) refusal('Verification must return the exact canonical subject');
   return result.data;
 }
