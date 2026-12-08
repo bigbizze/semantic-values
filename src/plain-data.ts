@@ -8,7 +8,7 @@ export function frozenCopy(value: unknown, jsonWire = false): PlainData {
   return copy(value, 0, jsonWire, false);
 }
 
-// A type guard narrows the original object. Reject properties a data snapshot would discard or invoke.
+// Canonical data contains only the fields that its plain snapshot preserves.
 export function canonicalCopy(value: unknown): PlainData {
   return copy(value, 0, false, true);
 }
@@ -28,8 +28,8 @@ function copy(value: unknown, depth: number, jsonWire: boolean, canonical: boole
     if (array && keys.length !== value.length + 1) throw new SnapshotError('Expected a dense array');
     for (const key of keys) {
       if (array && key === 'length') continue;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-      if (typeof key !== 'string' || !descriptor.enumerable || !('value' in descriptor)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (typeof key !== 'string' || !descriptor?.enumerable || !('value' in descriptor)) {
         throw new SnapshotError('Expected canonical data properties');
       }
       if (array && (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= value.length)) throw new SnapshotError('Unexpected array property');

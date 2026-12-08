@@ -124,10 +124,24 @@ test('evidence is bound to its subject', async () => {
   const approval = await Approved.mint({ payee: 'B', cents: 500 });
   assert.equal(Approved.covers(approval, { payee: 'B', cents: 500 }), true);
   assert.equal(Approved.covers(approval, { payee: 'C', cents: 500 }), false);
+  // @ts-expect-error -- JavaScript callers can still pass an unrelated subject
   assert.equal(Approved.covers(approval, 'not a payment'), false);
   assert.deepEqual(Approved.confirm(approval, { cents: 500, payee: 'B' }), { payee: 'B', cents: 500 });
   assert.throws(() => Approved.confirm(approval, { payee: 'C', cents: 500 }), z.ZodError);
   assert.throws(() => Approved.confirm({} as typeof approval, { payee: 'B', cents: 500 }), TypeError);
+});
+
+test('subject comparisons use the decoded data without rerunning the schema', async () => {
+  const id = Symbol('Count');
+  const Count = defineMint(id, {
+    schema: z.string().transform(Number),
+    check: count => ({ ok: count === 12 }),
+  });
+  const handle = await Count.mint('12');
+  assert.equal(Count.covers(handle, Count.read(handle)), true);
+  assert.equal(Count.confirm(handle, 12), 12);
+  // @ts-expect-error -- confirmation takes the decoded number, even when mint takes a string
+  assert.equal(Count.covers(handle, '12'), false);
 });
 
 // Regression: evidence for a different valid document must not be accepted during initial establishment.

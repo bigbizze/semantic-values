@@ -32,7 +32,7 @@ export function stable<S extends core.$ZodType>(schema: S, input: unknown) {
   }
   if (!equalData(data as PlainData, replay)) throw new TypeError('Semantic schema changes meaning on reconstruction');
   if (!equalData(wire, reencoded)) throw new TypeError('Semantic schema changes representation on reconstruction');
-  return { data, wire: wire as core.input<S> };
+  return { data, wire: wire as ReadonlyData<core.input<S>> };
 }
 
 // Nested brand codecs repeat the same checks during an enclosing schema's replay.
@@ -62,7 +62,7 @@ export function cachedBrandCheck<R>(snapshot: (value: unknown) => PlainData, che
 }
 
 // Canonical output: the value re-encodes and reconstructs to exactly itself.
-export function canonical<S extends core.$ZodType>(schema: S, original: PlainData): { data: ReadonlyData<core.output<S>>; wire: core.input<S> } | undefined {
+export function canonical<S extends core.$ZodType>(schema: S, original: PlainData): { data: ReadonlyData<core.output<S>>; wire: ReadonlyData<core.input<S>> } | undefined {
   try {
     const encoded = frozenCopy(core.encode(schema, original as core.output<S>), true);
     const result = stable(schema, encoded);
@@ -82,7 +82,7 @@ export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: Rea
 const mintName = Symbol.for('semantic-values.mint-name');
 
 export function evidenceRuntime<T, Value extends object, Wire>(name: string) {
-  const members = new WeakMap<object, { data: ReadonlyData<T>; wire: Wire }>();
+  const members = new WeakMap<object, { data: ReadonlyData<T>; wire: ReadonlyData<Wire> }>();
   function is(value: unknown): value is Value {
     return typeof value === 'object' && value !== null && members.has(value);
   }
@@ -103,13 +103,13 @@ export function evidenceRuntime<T, Value extends object, Wire>(name: string) {
   const valueSchema = z.custom<Value>().check(context => {
     if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: unknownMessage(context.value) });
   });
-  function issue(data: ReadonlyData<T>, wire: Wire): Value {
+  function issue(data: ReadonlyData<T>, wire: ReadonlyData<Wire>): Value {
     const value = Object.freeze(Object.create(prototype)) as Value;
     members.set(value, { data, wire });
     return value;
   }
   function codec(construct: (input: unknown) => Value | Promise<Value>, asynchronous: boolean): SemanticCodec<Value, Wire> {
-    const input = z.custom<Wire>();
+    const input = z.custom<ReadonlyData<Wire>>();
     // Native Zod check stops sync parsing before any async verifier can start or reject.
     const guardedInput = asynchronous ? input.check(async () => {}) : input;
     return z.codec(guardedInput, valueSchema, {

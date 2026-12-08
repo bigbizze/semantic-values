@@ -62,6 +62,22 @@ const text: string = wire.list[0]!;
 A.read(wire.list[0]!);
 // @ts-expect-error -- typed wire data must not widen to any
 const wrong: number = wire.list[0]!;
+const basketId = Symbol('Basket');
+const Basket = defineBrand(basketId, { schema: z.object({ items: z.array(z.string()).min(1) }) });
+const input = { items: ['one'] };
+const basket = Basket.create(input);
+// @ts-expect-error -- copying fields does not preserve the brand
+Basket.read({ ...basket, items: [] });
+if (Basket.is(input)) {
+  // @ts-expect-error -- a boolean check does not give mutable input the brand
+  Basket.read(input);
+}
+Basket.read(Basket.codec.out.parse(input));
+// @ts-expect-error -- wire arrays are frozen
+Basket.encode(basket).items.push('two');
+// @ts-expect-error -- Zod encoding returns the same frozen wire
+z.encode(Basket.codec, basket).items.push('two');
+z.decode(Basket.codec, Basket.encode(basket));
 const countIdentity = Symbol('Count');
 const Count = defineBrand(countIdentity, { schema: z.codec(z.string(), z.number(), {
   decode: text => Number(text), encode: number => String(number),
@@ -123,8 +139,16 @@ export type ReviewedValue = Awaited<ReturnType<typeof Reviewed.mint>>;
   run(process.execPath, [compiler, '--strict', '--declaration', '--outDir', 'public-process', '--module', 'NodeNext', '--target', 'ES2023', 'process-domain.ts'], consumer);
   await writeFile(join(consumer, 'process-types.ts'), `
 import { z } from 'zod';
-import { Data, Local, Reviewed, Message, type ReviewedValue } from './public-process/process-domain.js';
+import { Data, Local, Reviewed, Structured, Message, type ReviewedValue } from './public-process/process-domain.js';
 const value = await Local.mint('accepted');
+// @ts-expect-error -- a spread copy is not a local handle
+Local.read({ ...value });
+const structured = await Structured.mint({ entries: ['a'] });
+// @ts-expect-error -- portable evidence is deeply readonly
+Structured.encode(structured).entries.push('b');
+// @ts-expect-error -- the portable codec also returns frozen evidence
+z.encode(Structured.codec, structured).entries.push('b');
+z.decode(Structured.codec, Structured.encode(structured));
 // @ts-expect-error -- data and process modes differ even if identity and output data match
 Data.read(value);
 // @ts-expect-error -- process construction must not expose data-only creation

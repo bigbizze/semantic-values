@@ -67,7 +67,7 @@ A Zod codec that you can use on its own or inside other Zod schemas:
 | `z.encode(Type.codec, value)` | Check that the value is canonical and return its wire form |
 | `z.safeEncode(Type.codec, value)` | The same, with a result object |
 
-Objects, arrays, tuples, unions, discriminated unions, refinements and optional or nullable fields all work as they normally do in Zod. When a brand field is invalid, the error points to that field or array index. Encoding checks the value even inside refined unions.
+You can use brand codecs in objects, arrays, tuples, unions, refinements and optional or nullable fields. In a discriminated union, use an ordinary Zod literal for the discriminator and put brand codecs in the other fields. Zod cannot derive a discriminator from a brand codec, even when its schema is a literal. When a brand field is invalid, the error points to that field or array index. Encoding checks the value even inside refined unions.
 
 `codec.out` only accepts data that is already canonical; it doesn't fix up input. `codec.in` only describes the wire type and checks nothing about the brand, so use the whole codec, not `codec.in`.
 
@@ -79,11 +79,11 @@ If the data is invalid or not canonical, `read` throws a `TypeError`, even if Ty
 
 ## `Type.encode(value)`
 
-Checks the value in the same way as `read`, and returns its wire form, frozen. Invalid data throws a `TypeError`.
+Checks the value in the same way as `read`, and returns its deeply frozen wire form. The return types of `Type.encode` and `z.encode(Type.codec, value)` mark the wire data readonly. Mutable wire inputs are still accepted for decoding. Invalid data throws a `TypeError`.
 
 ## `Type.is(input)`
 
-A TypeScript type guard. It returns `true` when the input is already canonical data for the schema. It rejects accessors, hidden properties, symbol keys and extra array properties because copying those inputs can change what the caller reads. Two definitions with the same schema accept the same data at runtime; only TypeScript keeps them apart.
+Returns a boolean indicating whether the input currently contains canonical data. A mutable input can change after this call. Use `Type.codec.out.safeParse(input)` to obtain a detached, frozen brand from decoded data. Use `Type.create(input)` to construct one from wire data. It rejects accessors, hidden properties, symbol keys and extra array properties because copying those inputs can change what the caller reads. Two definitions with the same schema accept the same data at runtime; only TypeScript keeps them apart.
 
 ## JSON
 
@@ -186,10 +186,10 @@ A mint is only valid in the copy of its definition module that made it. A bundle
 
 ### Checking that a mint is for this subject
 
-`Type.covers(value, subject)` parses `subject` with the schema and returns whether it is the same subject the mint was made for. `Type.confirm(value, subject)` does the same check and returns the minted data, or throws a Zod error if the subject is different. Both throw a `TypeError` if `value` isn't a handle from this definition.
+`Type.covers(value, subject)` compares the decoded subject with the data retained by the mint. Parse external input before calling it. For example, if the schema decodes the string `"12"` to the number `12`, mint with `"12"` and confirm with `12`. `Type.confirm(value, subject)` does the same check and returns the minted data, or throws a Zod error if the subject is different. Both throw a `TypeError` if `value` isn't a handle from this definition.
 
 ```ts
-async function pay(approval: Approved, payment: unknown) {
+async function pay(approval: Approved, payment: ReturnType<typeof Approved.read>) {
   const checked = Approved.confirm(approval, payment);
   await ledger.pay(checked.payee, checked.cents);
 }
@@ -207,7 +207,7 @@ A local mint can't leave the process that made it. If another process needs to r
 - `mint` runs `check` once. It then runs `verify` on the evidence and checks that the subject `verify` returns is the same as the data that was checked. If not, no handle is issued. Anything `check` already did, such as writing a record, isn't undone, and nothing is retried.
 - Parsing a portable mint through its codec runs `verify` and issues a new local handle for the returned subject. It never runs `check`.
 
-A portable mint definition also has `codec` and `encode`. `encode` checks that the handle belongs to the definition and returns the stored evidence. Only `encode` and `z.encode` turn a mint into data; `JSON.stringify` still throws.
+A portable mint definition also has `codec` and `encode`. `encode` checks that the handle belongs to the definition and returns the stored, deeply readonly evidence in wire form. Only `encode` and `z.encode` turn a mint into data; `JSON.stringify` still throws.
 
 With `portable.async: true`, use the async Zod methods on any schema that contains the codec: `parseAsync`, `safeParseAsync`, `z.decodeAsync`, `z.safeDecodeAsync`, `z.encodeAsync` and `z.safeEncodeAsync`. If you use a synchronous method by mistake, Zod throws before `verify` starts, even inside nested schemas. `Type.encode` stays synchronous, because it only returns the stored evidence. Without the async option, `verify` must not return a Promise; if it does, the library rejects it as a configuration mistake.
 

@@ -4,12 +4,15 @@ import { cachedBrandCheck, canonical, dataOf, evidenceRuntime, expected, refusal
 import { canonicalCopy, frozenCopy, equalData, SnapshotError, type PlainData } from './plain-data.js';
 
 declare const nominal: unique symbol;
-type Nominal<T, Id extends symbol, Kind> = { readonly [nominal]: readonly [T, Id, Kind] };
-export type ReadonlyData<T> = { readonly [K in keyof T]: ReadonlyData<T[K]> };
+// Object spread copies public fields. Keep the nominal marker out of the spread type.
+declare class Nominal<T, Id extends symbol, Kind> {
+  protected readonly [nominal]: readonly [T, Id, Kind];
+}
+export type ReadonlyData<T> = T extends Nominal<unknown, symbol, unknown> ? T : { readonly [K in keyof T]: ReadonlyData<T[K]> };
 // A brand is its frozen canonical data plus a type-only tag. A mint is an opaque local handle.
 export type Brand<T, Id extends symbol> = ReadonlyData<T> & Nominal<T, Id, 'brand'>;
 export type Mint<T, Id extends symbol> = Nominal<T, Id, 'mint'>;
-export type SemanticCodec<Value, Wire> = z.ZodCodec<z.ZodCustom<Wire, Wire>, z.ZodCustom<Value, Value>>;
+export type SemanticCodec<Value, Wire> = z.ZodCodec<z.ZodCustom<ReadonlyData<Wire>, ReadonlyData<Wire>>, z.ZodCustom<Value, Value>>;
 type MaybePromise<T> = T | PromiseLike<T>;
 export type Decision = { ok: true } | { ok: false };
 export type EvidenceDecision<E> = { ok: true; evidence: E } | { ok: false };
@@ -33,20 +36,20 @@ export interface BrandDefinition<T, Wire, Id extends symbol> {
   readonly codec: SemanticCodec<Brand<T, Id>, Wire>;
   create(input: unknown): Brand<T, Id>;
   read(value: Brand<T, Id>): ReadonlyData<T>;
-  encode(value: Brand<T, Id>): Wire;
-  is(input: unknown): input is Brand<T, Id>;
+  encode(value: Brand<T, Id>): ReadonlyData<Wire>;
+  is(input: unknown): boolean;
 }
 export interface MintDefinition<T, Id extends symbol> {
   mint(input: unknown): Promise<Mint<T, Id>>;
   read(value: Mint<T, Id>): ReadonlyData<T>;
   is(input: unknown): input is Mint<T, Id>;
-  covers(value: Mint<T, Id>, subject: unknown): boolean;
-  confirm(value: Mint<T, Id>, subject: unknown): ReadonlyData<T>;
+  covers(value: Mint<T, Id>, subject: ReadonlyData<T>): boolean;
+  confirm(value: Mint<T, Id>, subject: ReadonlyData<T>): ReadonlyData<T>;
   readonly valueSchema: z.ZodCustom<Mint<T, Id>, Mint<T, Id>>;
 }
 export interface PortableMintDefinition<T, Wire, Id extends symbol> extends MintDefinition<T, Id> {
   readonly codec: SemanticCodec<Mint<T, Id>, Wire>;
-  encode(value: Mint<T, Id>): Wire;
+  encode(value: Mint<T, Id>): ReadonlyData<Wire>;
 }
 
 type Identity<Id extends symbol> = symbol extends Id ? never : Id;
@@ -87,7 +90,7 @@ function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
     if (!result) throw new TypeError('Expected canonical brand data');
     return result;
   }
-  const codec: SemanticCodec<Value, core.input<S>> = z.codec(z.custom<core.input<S>>(), valueSchema, {
+  const codec: SemanticCodec<Value, core.input<S>> = z.codec(z.custom<ReadonlyData<core.input<S>>>(), valueSchema, {
     decode(input, context) {
       try { return decode(input).data as unknown as Value; }
       catch (error) {
@@ -107,7 +110,7 @@ function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
     create: (input: unknown) => codec.parse(input),
     read: (value: Value) => checked(value).data,
     encode: (value: Value) => checked(value).wire,
-    is: (input: unknown): input is Value => inspect(input) !== undefined,
+    is: (input: unknown): boolean => inspect(input) !== undefined,
   });
 }
 
@@ -122,7 +125,7 @@ function mintDefinition<S extends core.$ZodType, E extends core.$ZodType, Id ext
   const values = evidenceRuntime<core.output<S>, Value, core.input<E>>(name);
   function covers(value: Value, subject: unknown): boolean {
     const data = values.read(value);
-    try { return equalData(data as PlainData, dataOf(schema, subject) as PlainData); }
+    try { return equalData(data as PlainData, canonicalCopy(subject)); }
     catch (error) { if (expected(error)) return false; throw error; }
   }
   function confirm(value: Value, subject: unknown) {
@@ -135,7 +138,7 @@ function mintDefinition<S extends core.$ZodType, E extends core.$ZodType, Id ext
       try {
         const data = dataOf(schema, input);
         if (!succeeded(await check(data))) refusal('Check refused');
-        return values.issue(data, undefined as core.input<E>);
+        return values.issue(data, undefined as unknown as ReadonlyData<core.input<E>>);
       } catch (error) { if (expected(error)) refusal(); throw error; }
     } });
   }
