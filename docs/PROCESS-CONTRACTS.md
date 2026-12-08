@@ -1,14 +1,14 @@
-# Process construction contracts
+# Mint construction contracts
 
-The experiment uses one `defineSemantic` factory. The configuration selects which operations exist; it does not give every definition a constructor that can bypass its checks.
+The package has two factories. `defineBrand` defines data that a schema can check. `defineMint` defines values that only a designated check can produce. Neither gives a definition a constructor that can bypass its checks.
 
 | Mode | Construction | Checked consumption | Portable reconstruction |
 | --- | --- | --- | --- |
-| Data | `create`, `codec` | `read`, `encode`, `is` | Validate the native representation |
-| Local process | `establish` | `read`, `is`, `valueSchema` | None |
-| Portable process | `establish`, evidence-verifying `codec` | `read`, `encode`, `is`, `valueSchema` | Verify evidence and validate the returned subject |
+| Brand | `create`, `codec` | `read`, `encode`, `is` | Validate the native representation |
+| Local mint | `mint` | `read`, `is`, `valueSchema` | None |
+| Portable mint | `mint`, evidence-verifying `codec` | `read`, `encode`, `is`, `valueSchema` | Verify evidence and validate the returned subject |
 
-`valueSchema` accepts existing local handles. It never creates one from ordinary data. Process definitions have no `create`. Data definitions have no `establish`.
+`valueSchema` accepts existing local handles. It never creates one from ordinary data. Mint definitions have no `create`. Brand definitions have no `mint`.
 
 ## Three concrete claims
 
@@ -27,7 +27,7 @@ DependencyGraph.read(received);
 
 ### Request that passed entry checks
 
-A local request type should mean: **these exact retained fields passed the configured entry checks at establishment**. It does not mean an action remains permitted now.
+A local request type should mean: **these exact retained fields passed the configured entry checks when minted**. It does not mean an action remains permitted now.
 
 The small `CheckedRequest` fixture checks a nonempty text and `source === 'entry'`. A caller can supply that source string. The fixture therefore proves neither trusted origin nor actual application approval. Its purpose is to exercise the construction mechanism. It must not be copied as an application access check.
 
@@ -35,7 +35,7 @@ An application's definition module binds its existing checks instead:
 
 ```ts
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineMint } from 'semantic-values';
 
 const RequestContext = z.object({ action: z.string(), target: z.string() });
 type RequestContext = z.output<typeof RequestContext>;
@@ -45,25 +45,24 @@ const checkedIdentity = Symbol('CheckedRequest');
 function configureCheckedRequest(
   runEntryChecks: (context: Readonly<RequestContext>) => Promise<boolean>,
 ) {
-  return defineSemantic(checkedIdentity, {
-    kind: 'process',
+  return defineMint(checkedIdentity, {
     schema: RequestContext,
-    establish: async context => ({ ok: await runEntryChecks(context) }),
+    check: async context => ({ ok: await runEntryChecks(context) }),
   });
 }
 
 async function example(runEntryChecks: (context: Readonly<RequestContext>) => Promise<boolean>) {
   const CheckedRequest = configureCheckedRequest(runEntryChecks);
-  type CheckedRequest = Awaited<ReturnType<typeof CheckedRequest.establish>>;
+  type CheckedRequest = Awaited<ReturnType<typeof CheckedRequest.mint>>;
   function consume(request: CheckedRequest) {
     return CheckedRequest.read(request).target;
   }
-  const request = await CheckedRequest.establish({ action: 'inspect', target: 'document' });
+  const request = await CheckedRequest.mint({ action: 'inspect', target: 'document' });
   return consume(request);
 }
 ```
 
-Configure the definition once in its owning module and export the required operations. Do not let ordinary callers select a replacement check procedure. Reusing this configuration function creates definition-local instances, not shared membership. A separate semantic type needs its own identity declaration.
+Configure the definition once in its owning module and export the required operations. Do not let ordinary callers select a replacement check procedure. Reusing this configuration function creates definition-local instances, not shared membership. A separate mint type needs its own identity declaration.
 
 If existing checks throw on refusal, call them and return `{ ok: true }` only after they succeed. Their non-Zod exceptions still propagate. If they return an explicit negative result, preserve it; successful function completion is not approval. Do not accept a caller-provided `checked` flag as a substitute.
 
@@ -81,7 +80,7 @@ import { reviewedDocument } from './examples/process.ts';
 const service = reviewService();
 const Sender = reviewedDocument(service, true);
 const Receiver = reviewedDocument(service, true);
-const value = await Sender.establish({ title: 'Example', body: 'Review this document' });
+const value = await Sender.mint({ title: 'Example', body: 'Review this document' });
 const Outgoing = z.object({ document: Sender.codec });
 const Incoming = z.object({ document: Receiver.codec });
 const wire = await z.encodeAsync(Outgoing, { document: value });
@@ -89,13 +88,13 @@ const received = await Incoming.parseAsync(JSON.parse(JSON.stringify(wire)));
 Receiver.read(received.document);
 ```
 
-Initial establishment calls the review procedure once, verifies the resulting evidence, and compares its verified subject to the established snapshot. Reconstruction invokes verification only. Evidence shape is necessary but insufficient: the service also checks the recorded event, claim, and document. Changing the received document cannot change what the recorded review established.
+`mint` calls the review procedure once, verifies the resulting evidence, and compares its verified subject to the checked snapshot. Reconstruction invokes verification only. Evidence shape is necessary but insufficient: the service also checks the recorded event, claim, and document. Changing the received document cannot change what the recorded review established.
 
-The synthetic service is not a production authority. Another environment needs access to an appropriate trusted evidence source. Sharing the verifier's source is different from sharing semantic handle identity. No global semantic registry is required.
+The synthetic service is not a production authority. Another environment needs access to an appropriate trusted evidence source. Sharing the verifier's source is different from sharing mint handle identity. No global registry is required.
 
 ## Runtime and transport boundaries
 
-Since 0.3.0, data values are plain frozen data and cross any boundary that copies plain data, including JSON, React Server Component props, server actions and hot reload. Process values are local handles. Each definition owns its handles, and re-evaluating a module does not adopt the old ones. Implicit JSON of a process handle always throws. Portable process values cross only through explicit `encode` or `z.encode` and are verified again on receipt. Local process handles have no restoration path. The receiving side must establish them again.
+Since 0.3.0, brands are plain frozen data and cross any boundary that copies plain data, including JSON, React Server Component props, server actions and hot reload. Mints are local handles. Each definition owns its handles, and re-evaluating a module does not adopt the old ones. Implicit JSON of a mint always throws. Portable mints cross only through explicit `encode` or `z.encode` and are verified again on receipt. Local mints have no restoration path. The receiving side must mint them again.
 
 The Next.js fixture in `fixtures/nextjs` checks these boundaries against Next 16.
 
@@ -113,10 +112,10 @@ The candidate adds no dependency or alternate schema system. Core source grows f
 
 ## Verification and recommendation
 
-The retained suite checks negative establishment, missing construction routes, fabricated and foreign handles, mutable aliases, evidence substitution, unchanged establishment counts during reconstruction, async Zod behavior, sensitive JSON, nominal distinctions, and emitted mode-specific declarations. Packed-package consumers exercise independent modules and another process. Existing data tests retain replay, immutable snapshots, Zod Mini, separate Zod installations, and refined-union encoding regressions.
+The retained suite checks refused checks, missing construction routes, fabricated and foreign handles, mutable aliases, evidence substitution, unchanged check counts during reconstruction, async Zod behavior, sensitive JSON, nominal distinctions, and emitted mode-specific declarations. Packed-package consumers exercise independent modules and another process. Existing data tests retain replay, immutable snapshots, Zod Mini, separate Zod installations, and refined-union encoding regressions.
 
 The prior practical declaration finding is already corrected: a verifier can return deeply readonly structured subjects, including arrays. The installed declaration fixture covers that case. No additional runtime defect or missing required test was found in this reassessment. Repeated Promise-mutation matrices remain excluded.
 
-Retain one discriminated `defineSemantic` API as the candidate. A separate factory or broader process framework would add concepts without solving a demonstrated problem. The extension has a defensible purpose where consumers need repeated controlled process construction and evidence reconstruction. A small application can still choose protected classes. Adoption should be decided from those repeated obligations, not from line count alone or a claim that classes cannot do this.
+0.3.0 splits the earlier discriminated `defineSemantic` API into `defineBrand` and `defineMint`. Brands became plain data, so the two kinds no longer share a runtime representation, and separate names state which guarantee a type has. A broader process framework would add concepts without solving a demonstrated problem. The extension has a defensible purpose where consumers need repeated controlled process construction and evidence reconstruction. A small application can still choose protected classes. Adoption should be decided from those repeated obligations, not from line count alone or a claim that classes cannot do this.
 
-No new freshness, revocation, authorization, ownership-enforcement, or transport primitive is needed. A real consumer integration would provide further adoption evidence; it is not required to establish the construction properties demonstrated here. Keep this work on the experimental branch until adoption is approved.
+No new freshness, revocation, authorization, ownership-enforcement, or transport primitive is needed. A real consumer integration would provide further adoption evidence; it is not required to establish the construction properties demonstrated here.

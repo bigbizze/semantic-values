@@ -61,15 +61,15 @@ export function evidenceRuntime<T, Value extends object, Wire>() {
   }
   function member(value: Value) {
     const retained = typeof value === 'object' && value !== null ? members.get(value) : undefined;
-    if (!retained) throw new TypeError('Expected local evidence');
+    if (!retained) throw new TypeError('Expected local mint');
     return retained;
   }
   function refuse(): never {
-    throw new TypeError('Evidence cannot be serialized implicitly; send the subject or call Type.encode deliberately');
+    throw new TypeError('Mints cannot be serialized implicitly; send the subject or call Type.encode deliberately');
   }
   const prototype = Object.freeze(Object.create(null, { toJSON: { value: refuse } }));
   const valueSchema = z.custom<Value>().check(context => {
-    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected local evidence' });
+    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected local mint' });
   });
   function issue(data: ReadonlyData<T>, wire: Wire): Value {
     const value = Object.freeze(Object.create(prototype)) as Value;
@@ -95,7 +95,7 @@ export function evidenceRuntime<T, Value extends object, Wire>() {
       encode(value, context) {
         // Refined-union canaries may skip output checks, so this guard is also required.
         if (!is(value)) {
-          context.issues.push({ code: 'custom', input: undefined, message: 'Expected local evidence' });
+          context.issues.push({ code: 'custom', input: undefined, message: 'Expected local mint' });
           return z.NEVER;
         }
         return member(value).wire;

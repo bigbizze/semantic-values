@@ -1,7 +1,7 @@
 {
   "name": "semantic-values",
   "version": "0.3.0",
-  "description": "Zod-native nominal semantic values as frozen plain data, plus process-established evidence",
+  "description": "Zod-native brands as frozen plain data, plus mints: values only a designated check can produce",
   "license": "MIT",
   "type": "module",
   "engines": {

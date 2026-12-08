@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 import * as mini from 'zod/mini';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand } from 'semantic-values';
 import { Identifier, Sku, DependencyGraph } from '../examples/domains.ts';
 import { Order, Bundle, readBundle } from '../examples/composition.ts';
 
@@ -51,10 +51,10 @@ test('detached snapshots and structured invariants', () => {
 // Regression: invalid nested data must be Zod failures with useful outer paths and no schema-provided secrets.
 test('error paths, redaction, Mini and programmer errors', () => {
   const id = Symbol();
-  const Mini = defineSemantic(id, { schema: mini.string().check(mini.minLength(2)) });
+  const Mini = defineBrand(id, { schema: mini.string().check(mini.minLength(2)) });
   assert.equal(Mini.codec.safeParse('x').success, false);
   assert.equal(Mini.read(Mini.create('xx')), 'xx');
-  const broken = defineSemantic(id, { schema: z.string().refine(() => { throw new Error('bug'); }) });
+  const broken = defineBrand(id, { schema: z.string().refine(() => { throw new Error('bug'); }) });
   assert.throws(() => broken.codec.safeParse('x'), /bug/);
   assert.throws(() => Sku.create({ get value() { throw new Error('getter bug'); } }), /getter bug/);
 });
@@ -62,13 +62,13 @@ test('error paths, redaction, Mini and programmer errors', () => {
 // Regression: one-way transforms, unsupported outputs and meaning-changing replay must never mint portable values.
 test('encodability and replay are checked before minting', () => {
   const id = Symbol();
-  const oneWay = defineSemantic(id, { schema: z.string().transform(x => x.toUpperCase()) });
+  const oneWay = defineBrand(id, { schema: z.string().transform(x => x.toUpperCase()) });
   assert.throws(() => oneWay.create('abc'), /unidirectional transform/);
-  const drift = defineSemantic(id, { schema: z.codec(z.number(), z.number(), { decode: x => x + 1, encode: x => x }) });
+  const drift = defineBrand(id, { schema: z.codec(z.number(), z.number(), { decode: x => x + 1, encode: x => x }) });
   assert.throws(() => drift.create(1), /changes meaning/);
-  const unsupported = defineSemantic(id, { schema: z.codec(z.string(), z.date(), { decode: () => new Date(), encode: () => 'date' }) });
+  const unsupported = defineBrand(id, { schema: z.codec(z.string(), z.date(), { decode: () => new Date(), encode: () => 'date' }) });
   assert.throws(() => unsupported.create('date'), /supported plain data/);
-  const invalidWire = defineSemantic(id, { schema: z.codec(z.string().min(1), z.string(), { decode: x => x, encode: () => '' }) });
+  const invalidWire = defineBrand(id, { schema: z.codec(z.string().min(1), z.string(), { decode: x => x, encode: () => '' }) });
   assert.throws(() => invalidWire.create('x'), /encode and reconstruct/);
 });
 
@@ -97,7 +97,7 @@ test('Zod errors keep semantic leaf input redacted', () => {
 // Regression: snapshots must use array indices, not an iterator that substitutes different validation input.
 test('array snapshots ignore overridden iterators', () => {
   const id = Symbol();
-  const type = defineSemantic(id, { schema: z.array(z.literal('accepted')) });
+  const type = defineBrand(id, { schema: z.array(z.literal('accepted')) });
   const input = ['rejected'];
   input[Symbol.iterator] = () => ['accepted'].values();
   assert.equal(type.codec.safeParse(input).success, false);
@@ -106,18 +106,18 @@ test('array snapshots ignore overridden iterators', () => {
 // Regression: signed zero needs a lossless application wire, and key-order-sensitive encoders must stabilize.
 test('JSON number loss and unstable canonical encoding cannot mint', () => {
   const id = Symbol();
-  const negative = defineSemantic(id, { schema: z.number().refine(x => Object.is(x, -0)) });
+  const negative = defineBrand(id, { schema: z.number().refine(x => Object.is(x, -0)) });
   assert.throws(() => negative.create(-0), /supported plain data/);
-  const lossless = defineSemantic(id, { schema: z.codec(z.literal('-0'), z.number(), {
+  const lossless = defineBrand(id, { schema: z.codec(z.literal('-0'), z.number(), {
     decode: () => -0, encode: () => '-0' as const,
   }) });
   const value = lossless.create('-0');
   assert.ok(Object.is(lossless.read(lossless.create(JSON.parse(JSON.stringify(lossless.encode(value))))), -0));
-  const changed = defineSemantic(id, { schema: z.codec(z.string(), z.number(), {
+  const changed = defineBrand(id, { schema: z.codec(z.string(), z.number(), {
     decode: text => text === 'negative' ? -0 : 0, encode: () => 'positive',
   }) });
   assert.throws(() => changed.create('negative'), /changes meaning/);
-  const reordered = defineSemantic(id, { schema: z.codec(z.string(), z.record(z.string(), z.number()), {
+  const reordered = defineBrand(id, { schema: z.codec(z.string(), z.record(z.string(), z.number()), {
     decode: text => text === 'ab' ? { b: 1, a: 1 } : { a: 1, b: 1 },
     encode: record => Object.keys(record).join(''),
   }) });
@@ -128,11 +128,11 @@ test('JSON number loss and unstable canonical encoding cannot mint', () => {
 test('encoder and replay programmer exceptions propagate', () => {
   const id = Symbol();
   const bug = new Error('callback bug');
-  const encoder = defineSemantic(id, { schema: z.codec(z.string(), z.string(), {
+  const encoder = defineBrand(id, { schema: z.codec(z.string(), z.string(), {
     decode: x => x, encode: () => { throw bug; },
   }) });
   assert.throws(() => encoder.codec.safeParse('x'), error => error === bug);
-  const replay = defineSemantic(id, { schema: z.codec(z.string(), z.string(), {
+  const replay = defineBrand(id, { schema: z.codec(z.string(), z.string(), {
     decode: text => { if (text === 'wire') throw bug; return text; }, encode: () => 'wire',
   }) });
   assert.throws(() => replay.codec.safeParse('x'), error => error === bug);

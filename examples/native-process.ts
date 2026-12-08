@@ -27,7 +27,7 @@ export function nativeReviewedDocument(service: ReturnType<typeof reviewService>
     static is(value: unknown): value is Reviewed { return typeof value === 'object' && value !== null && #data in value; }
     static read(value: Reviewed): Readonly<Document> { return value.#data; }
     static encode(value: Reviewed): Evidence { return value.#wire; }
-    static async establish(input: unknown): Promise<Reviewed> {
+    static async mint(input: unknown): Promise<Reviewed> {
       const data = document(input);
       const result = await review(data);
       if (!result.ok) return reject();
@@ -67,7 +67,7 @@ export class NativeCheckedRequest {
   }
   static is(value: unknown): value is NativeCheckedRequest { return typeof value === 'object' && value !== null && #data in value; }
   static read(value: NativeCheckedRequest) { return value.#data; }
-  static async establish(input: unknown): Promise<NativeCheckedRequest> {
+  static async mint(input: unknown): Promise<NativeCheckedRequest> {
     const data = Object.freeze(RequestSchema.parse(input));
     const decision = checkRequest(data);
     if (!decision.ok) throw new z.ZodError([{ code: 'custom', path: [], message: 'Entry checks refused' }]);

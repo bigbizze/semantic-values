@@ -2,19 +2,19 @@
 
 Import the runtime API from `semantic-values`. There is no separate Zod adapter entry point.
 
-## `defineSemantic(identity, { schema })`
+## `defineBrand(identity, { schema })`
 
-With `kind: "data"` (the default), creates a definition with `create`, `codec`, `read`, `encode` and `is`. The definition object is frozen. Process definitions use the separate construction contract described below.
+Creates a brand definition with `create`, `codec`, `read`, `encode` and `is`. The definition object is frozen. Mints use the separate construction contract described in [Mints](#mints).
 
-- `identity`: a declaration-site unique symbol. `const identity = Symbol('Label')` infers the required type. Use a different declaration for each semantic type. The symbol's description is not an identifier or a compatibility rule.
+- `identity`: a declaration-site unique symbol. `const identity = Symbol('Label')` infers the required type. Use a different declaration for each type. The symbol's description is not an identifier or a compatibility rule.
 - `schema`: a synchronous Zod 4 schema or bidirectional codec with supported plain-data input and output.
 
 ```ts
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand } from 'semantic-values';
 
 const countIdentity = Symbol('Count');
-const Count = defineSemantic(countIdentity, {
+const Count = defineBrand(countIdentity, {
   schema: z.codec(z.string(), z.number().int().nonnegative(), {
     decode: text => Number(text),
     encode: count => String(count),
@@ -51,7 +51,7 @@ A composable Zod codec:
 | Operation or type | Meaning |
 | --- | --- |
 | `z.input<typeof Type.codec>` | The supplied schema's input type |
-| `z.output<typeof Type.codec>` | The nominal semantic value type |
+| `z.output<typeof Type.codec>` | The nominal brand type |
 | `Type.codec.parse(unknown)` | Validate external input and return a value |
 | `Type.codec.safeParse(unknown)` | Return a Zod success/failure result |
 | `z.decode(Type.codec, wire)` | Typed decoding |
@@ -77,7 +77,7 @@ A TypeScript type guard that returns true when the input is already canonical ou
 
 ## JSON
 
-`JSON.stringify` of a data value writes its schema output. That equals the wire form unless the schema transforms; use `Type.encode` or `z.encode` for the wire form. JSON parsing returns untyped data. Select the receiving definition or composed schema and parse it.
+`JSON.stringify` of a brand writes its schema output. That equals the wire form unless the schema transforms; use `Type.encode` or `z.encode` for the wire form. JSON parsing returns untyped data. Select the receiving definition or composed schema and parse it.
 
 ## Supported data
 
@@ -87,7 +87,7 @@ Input, retained output and wire representations must fit this bounded data model
 - Arrays and plain records from the current JavaScript realm, including records with a null prototype. Transfer foreign-realm records as JSON and parse them locally.
 - A maximum nesting depth of 128.
 
-Dates, maps, sets, functions, undefined values, custom instances, cycles and process handles are unsupported. Omitted optional properties work; an explicit undefined property does not.
+Dates, maps, sets, functions, undefined values, custom instances, cycles and mints are unsupported. Omitted optional properties work; an explicit undefined property does not.
 
 Record copies retain enumerable string keys. Array copies retain indexed slots, including non-enumerable indices, but omit extra properties and ignore custom iterators. Copying runs getters. Symbols and non-enumerable record properties are outside the data model. Sparse arrays with missing values are rejected. Shared references are copied independently; alias identity is not retained.
 
@@ -119,7 +119,7 @@ A Zod object containing semantic fields is an ordinary mutable object containing
 
 An outer semantic type can validate children through a composed schema, check a relation between them, and retain the canonical encoded result as plain data. Reconstruct children through the composed schema when consuming the outer value. The runnable [Bundle example](https://github.com/bigbizze/semantic-values/blob/main/examples/composition.ts) checks that a nonempty item list is distinct and contains its selection, after normalizing the child SKUs. Invalid children and invalid combinations are both refused.
 
-Process handles cannot be stored inside a data value.
+Mints cannot be stored inside a brand.
 
 ## Declaration emission
 
@@ -127,7 +127,7 @@ Export a definition and its value type while keeping the identity private:
 
 ```ts
 const labelIdentity = Symbol('Label');
-export const Label = defineSemantic(labelIdentity, { schema: z.string().min(1) });
+export const Label = defineBrand(labelIdentity, { schema: z.string().min(1) });
 export type Label = ReturnType<typeof Label.create>;
 ```
 
@@ -138,38 +138,37 @@ export const Labels: z.ZodObject<{ items: z.ZodArray<typeof Label.codec> }> =
   z.object({ items: z.array(Label.codec) });
 ```
 
-Type-only exports are `Semantic<T, Id>`, `SemanticCodec<Value, Wire>`, `SemanticDefinition<T, Wire, Id>` and `ReadonlyData<T>`. Most consumers can infer their types from the definition and codec.
+Type-only exports are `Brand<T, Id>`, `SemanticCodec<Value, Wire>`, `BrandDefinition<T, Wire, Id>` and `ReadonlyData<T>`. Most consumers can infer their types from the definition and codec.
 
 ## Runtime boundaries
 
-Data values are plain data, so they survive any boundary that copies plain data: JSON, `structuredClone`, React Server Component props, server actions and module reload. The receiving side still has to parse untyped input with its schema to get the nominal type. A common wire shape does not prove semantic equivalence; use one authoritative application definition when code must share meaning.
+Brands are plain data, so they survive any boundary that copies plain data: JSON, `structuredClone`, React Server Component props, server actions and module reload. The receiving side still has to parse untyped input with its schema to get the nominal type. A common wire shape does not prove semantic equivalence; use one authoritative application definition when code must share meaning.
 
-TypeScript rejects ordinary structural substitutes. Casts and `any` can give valid data the nominal type without going through `create`; checked operations accept that data because it is valid, and reject it when it is not. Forbid casts to semantic types with a lint rule if construction must go through `create`. Reusing one identity symbol for multiple same-output definitions defeats static distinction; declare one identity per type.
+TypeScript rejects ordinary structural substitutes. Casts and `any` can give valid data the nominal type without going through `create`; checked operations accept that data because it is valid, and reject it when it is not. Forbid casts to brand types with a lint rule if construction must go through `create`. Reusing one identity symbol for multiple same-output definitions defeats static distinction; declare one identity per type.
 
-Construction-history claims and facts about changing external state need a process definition or separate verification.
+Construction-history claims and facts about changing external state need a mint or separate verification.
 
-## Process-established definitions
+## Mints
 
-Use `kind: 'process'` when valid data alone does not establish the claim. Data schemas remain synchronous, repeatable structural checks. The designated process belongs in `establish`, not in a Zod refinement or transformation.
+Use `defineMint(identity, { schema, check })` when valid data alone does not establish the claim. Schemas remain synchronous, repeatable structural checks. The designated check belongs in `check`, not in a Zod refinement or transformation.
 
 ```ts
 const checkedIdentity = Symbol('CheckedText');
-const CheckedText = defineSemantic(checkedIdentity, {
-  kind: 'process',
+const CheckedText = defineMint(checkedIdentity, {
   schema: z.object({ source: z.string(), text: z.string().min(1) }),
-  establish: data => ({ ok: data.source === 'entry' }),
+  check: data => ({ ok: data.source === 'entry' }),
 });
-const checked = await CheckedText.establish({ source: 'entry', text: 'example' });
+const checked = await CheckedText.mint({ source: 'entry', text: 'example' });
 CheckedText.read(checked);
 ```
 
-`establish(unknown)` always returns a Promise. Input is detached and validated before the callback receives it. The callback must explicitly return `{ ok: true }` or `{ ok: false }`, synchronously or asynchronously. Returning without throwing is insufficient. Async results use standard JavaScript Promise semantics. Callbacks and their returned Promise behavior are trusted application code; the library does not defend against deliberately modified Promise internals. Refusal rejects with a redacted Zod error; unexpected non-Zod exceptions propagate. Successful issuance retains the exact checked snapshot. Reading and forwarding do not repeat the process.
+`Type.mint(unknown)` always returns a Promise. Input is detached and validated before the callback receives it. The callback must explicitly return `{ ok: true }` or `{ ok: false }`, synchronously or asynchronously. Returning without throwing is insufficient. Async results use standard JavaScript Promise semantics. Callbacks and their returned Promise behavior are trusted application code; the library does not defend against deliberately modified Promise internals. Refusal rejects with a redacted Zod error; unexpected non-Zod exceptions propagate. Each successful `mint` call returns a new handle that retains the exact checked snapshot. Reading and forwarding do not run the check again.
 
-Local-only definitions expose `establish`, `read`, `is`, `covers`, `confirm` and `valueSchema`. They have no `create`, `encode` or `codec`. Process values are opaque handles with runtime membership in the definition that issued them; casts, copies, proxies and handles from a reloaded module are refused. `valueSchema` checks existing local handles, so it can appear in a Zod object accepting already established values. It cannot reconstruct one from underlying data. `JSON.stringify` of any process handle throws. Reading still permits deliberate disclosure of the underlying data; it does not make that data carry the process claim.
+Local mint definitions expose `mint`, `read`, `is`, `covers`, `confirm` and `valueSchema`. They have no `create`, `encode` or `codec`. Mints are opaque handles with runtime membership in the definition that issued them; casts, copies, proxies and handles from a reloaded module are refused. `valueSchema` checks existing local handles, so it can appear in a Zod object accepting existing mints. It cannot reconstruct one from underlying data. `JSON.stringify` of any mint throws. Reading still permits deliberate disclosure of the underlying data; it does not make that data carry the mint's claim.
 
 ### Subject binding
 
-`Type.covers(value, subject)` parses `subject` with the data schema and returns whether it equals the subject the value was established for. `Type.confirm(value, subject)` does the same check and returns the established data, or throws a redacted Zod error if the subject differs. A non-member handle throws `TypeError` from both.
+`Type.covers(value, subject)` parses `subject` with the data schema and returns whether it equals the subject the mint was made for. `Type.confirm(value, subject)` does the same check and returns the minted data, or throws a redacted Zod error if the subject differs. A non-member handle throws `TypeError` from both.
 
 ```ts
 async function pay(approval: Approved, payment: unknown) {
@@ -178,35 +177,37 @@ async function pay(approval: Approved, payment: unknown) {
 }
 ```
 
-Use `confirm` at the operation that acts, with the subject it is about to act on. Accepting the evidence type alone proves that some approval happened, not that it was for this payment.
+Use `confirm` at the operation that acts, with the subject it is about to act on. Accepting the mint type alone proves that some approval happened, not that it was for this payment.
 
-### Evidence-backed reconstruction
+### Portable mints
 
-A process definition may add `portable: { schema, verify }`. This is an optional capability of the process mode, not another kind of semantic type.
+A mint definition may add `portable: { schema, verify }`. This is an optional capability of a mint, not another kind of type.
 
-- `establish` must then return `{ ok: true, evidence }` or `{ ok: false }`.
-- `portable.schema` describes the application's native evidence representation. It must be synchronous, encodable and replay-stable, like a data definition's schema.
-- `verify` receives detached validated evidence and returns `{ ok: true, subject }` or `{ ok: false }`. It is synchronous by default. Set `portable.async: true` to accept asynchronous verification (including Promise-like results from other realms). The subject may be deeply readonly and is the exact native output of the underlying data schema, not wire input or an already authenticated handle. Portable process definitions therefore require an encodable, replay-stable data schema as well as an evidence schema. The runtime validates the returned subject through encoding and reconstruction, and refuses any change to that subject.
-- Initial establishment runs the designated procedure once. It then verifies the evidence and checks that the verified subject equals the subject established by the procedure. Incorrect evidence issues no handle, although any procedure side effect has already happened; there is no implicit rollback or retry.
-- Codec reconstruction verifies the evidence and issues a local handle for the returned subject. It never runs `establish`.
+- `check` must then return `{ ok: true, evidence }` or `{ ok: false }`.
+- `portable.schema` describes the application's native evidence representation. It must be synchronous, encodable and replay-stable, like a brand's schema.
+- `verify` receives detached validated evidence and returns `{ ok: true, subject }` or `{ ok: false }`. It is synchronous by default. Set `portable.async: true` to accept asynchronous verification (including Promise-like results from other realms). The subject may be deeply readonly and is the exact native output of the underlying data schema, not wire input or an already authenticated handle. Portable mints therefore require an encodable, replay-stable data schema as well as an evidence schema. The runtime validates the returned subject through encoding and reconstruction, and refuses any change to that subject.
+- `mint` runs `check` once. It then verifies the evidence and checks that the verified subject equals the subject that was checked. Incorrect evidence issues no handle, although any side effect of `check` has already happened; there is no implicit rollback or retry.
+- Codec reconstruction verifies the evidence and issues a local handle for the returned subject. It never runs `check`.
 
 The definition adds `codec` and membership-checked `encode`. Encoding uses the retained evidence representation. Only explicit `encode` and `z.encode` serialize it; implicit JSON throws.
 
 With `portable.async: true`, use `parseAsync`, `safeParseAsync`, `z.decodeAsync`, `z.safeDecodeAsync`, `z.encodeAsync` and `z.safeEncodeAsync` on composed schemas. Synchronous verification without that option permits synchronous codec parsing. An async definition includes a harmless native Zod async check before verification. Synchronous parsing or encoding therefore throws before the verifier starts, including inside nested schemas. Direct `Type.encode` still uses the retained evidence synchronously. A JavaScript callback that unexpectedly returns a Promise without the async option is rejected as a configuration error, and that rejected Promise is observed.
 
-The verifier must bind the evidence to the exact subject and claim, using an application-trusted source. Merely finding the expected fields in a received object proves nothing about a previous event. The [reviewed-document example](../examples/process.ts) uses a synthetic trusted event log. Evidence verification must be repeatable: callers and Zod compositions can invoke it multiple times. Each explicit `establish` call invokes the procedure once; separate caller retries are separate calls and may repeat effects.
+The verifier must bind the evidence to the exact subject and claim, using an application-trusted source. Merely finding the expected fields in a received object proves nothing about a previous event. The [reviewed-document example](../examples/process.ts) uses a synthetic trusted event log. Evidence verification must be repeatable: callers and Zod compositions can invoke it multiple times. Each explicit `mint` call runs `check` once; separate caller retries are separate calls and may repeat effects.
 
 The definition captures its supplied callback references. Mutating the options object afterward cannot replace them. Application code still owns those callbacks, their closed-over dependencies, schemas, producer exposure and trust sources. The library cannot make an always-successful callback prove something it never checked.
 
-These values represent establishment at a particular time. They do not freeze external state. Check current existence, availability, permission or other changing facts at the operation that requires them. There is no expiry or revocation mechanism.
+A mint records a successful check at a particular time. They do not freeze external state. Check current existence, availability, permission or other changing facts at the operation that requires them. There is no expiry or revocation mechanism.
 
 ## Migrating from 0.2.0
 
-- Data values are now frozen plain data with a type-only brand, not opaque handles. `Sku.create('ab-123') === 'AB-123'` is true. Code that read values only through `read` keeps working.
+- `defineSemantic` is replaced by `defineBrand` for data and `defineMint` for process-established values. The `kind` option is removed and throws a `TypeError` if passed. A mint's `establish` option is now `check`, and its `establish` method is now `mint`.
+- Brands (formerly data values) are now frozen plain data with a type-only brand, not opaque handles. `Sku.create('ab-123') === 'AB-123'` is true. Code that read values only through `read` keeps working.
 - `is`, `read`, `encode` and `codec.out` now check whether data is canonical for the schema, instead of checking membership. Copies of valid values are accepted; invalid data is still refused. Casts of valid data are no longer caught at runtime.
-- `JSON.stringify` of a data value writes the schema output. If the schema transforms, use `z.encode` to get the wire form.
-- The `sensitive` option is removed and throws a `TypeError` if passed. Implicit JSON of process handles now always throws; use `Type.encode` deliberately.
-- Process definitions add `covers` and `confirm` for subject binding.
-- Values are no longer reference-distinct per construction. Compare by data.
+- `JSON.stringify` of a brand writes the schema output. If the schema transforms, use `z.encode` to get the wire form.
+- The `sensitive` option is removed and throws a `TypeError` if passed. Implicit JSON of mints now always throws; use `Type.encode` deliberately.
+- Mints add `covers` and `confirm` for subject binding.
+- The lint rules `semantic.evidence-producers` and `semantic.evidence-confirmed` are named `semantic.mint-producers` and `semantic.mint-confirmed`.
+- Brands are no longer reference-distinct per construction. Compare by data.
 
-Type-only process exports are `ProcessDefinition`, `PortableDefinition`, `Decision`, `EvidenceDecision` and `Verification`. Process identity is distinct from data identity even when an application accidentally reuses a symbol and output data type. Distinct definitions within one mode still need distinct declaration-site symbols.
+Type-only mint exports are `Mint<T, Id>`, `MintDefinition`, `PortableMintDefinition`, `Decision`, `EvidenceDecision` and `Verification`. A mint type is distinct from a brand type even when an application accidentally reuses a symbol and output data type. Distinct brands, and distinct mints, still need distinct declaration-site symbols.

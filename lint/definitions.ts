@@ -11,11 +11,14 @@ export default rule<z.infer<typeof config>>('semantic.definitions')
     Decl definition_glob(Pattern) descr [extensional()].
     Decl allowed(File).
     allowed(File) :- ts.site(_, File), definition_glob(Pattern), lintai.glob(File, Pattern).
+    Decl define_function(Name).
+    define_function("defineBrand").
+    define_function("defineMint").
     Decl violation(Site, File).
     violation(Site, File) :-
-      ts.call_declaration(Site, Target), ts.declaration(Target, "defineSemantic", _),
+      ts.call_declaration(Site, Target), define_function(Name), ts.declaration(Target, Name, _),
       ts.declaration_origin(Target, /package, "semantic-values"),
       ts.site(Site, File), !allowed(File).
   `)
   .report('violation')
-  .message(row => `${row.File} calls defineSemantic outside the configured definition modules`);
+  .message(row => `${row.File} calls defineBrand or defineMint outside the configured definition modules`);

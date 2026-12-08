@@ -12,15 +12,15 @@ List the rules in `lintai.toml` at the workspace root and set their options. Ent
 [rules]
 entries = [
   "node_modules/semantic-values/lint/definitions.ts",
-  "node_modules/semantic-values/lint/evidence-producers.ts",
-  "node_modules/semantic-values/lint/evidence-confirmed.ts",
+  "node_modules/semantic-values/lint/mint-producers.ts",
+  "node_modules/semantic-values/lint/mint-confirmed.ts",
   "node_modules/semantic-values/lint/writes-through-operations.ts",
 ]
 
 [rule."semantic.definitions"]
 options = { definitionGlobs = ["src/domain/**", "src/auth/**"] }
 
-[rule."semantic.evidence-producers"]
+[rule."semantic.mint-producers"]
 options = { producerGlobs = ["src/auth/**"] }
 
 [rule."semantic.writes-through-operations"]
@@ -33,14 +33,14 @@ Then run `npx lintai --workspace-root .`. Leave out any rule you don't want. Set
 
 | Rule | Reports | Options |
 | --- | --- | --- |
-| `semantic.definitions` | a `defineSemantic` call outside the definition modules | `definitionGlobs`: files that may define types |
-| `semantic.evidence-producers` | an `establish` call outside the producer modules | `producerGlobs`: files that may produce evidence |
-| `semantic.evidence-confirmed` | a function with an evidence parameter that never calls `confirm` or `covers` | `exemptGlobs`: files to skip, default none |
+| `semantic.definitions` | a `defineBrand` or `defineMint` call outside the definition modules | `definitionGlobs`: files that may define types |
+| `semantic.mint-producers` | a `mint` call outside the producer modules | `producerGlobs`: files that may mint |
+| `semantic.mint-confirmed` | a function with a mint parameter that never calls `confirm` or `covers` | `exemptGlobs`: files to skip, default none |
 | `semantic.writes-through-operations` | a call to a listed write function outside the operation modules | `writes`: `{ file, name }` of each write function; `operationGlobs`: files that may call them |
 
 `semantic.writes-through-operations` fails with a premise error when no listed write function is found, so a renamed function or a moved file does not turn the rule off silently.
 
-`semantic.evidence-confirmed` finds evidence parameters by type: any parameter whose type is a `kind: 'process'` value. A function that only passes evidence on to another function still has to call `confirm` or `covers`, or be in an exempt file.
+`semantic.mint-confirmed` finds mint parameters by type: any parameter whose type is `Mint`. A function that only passes a mint on to another function still has to call `confirm` or `covers`, or be in an exempt file.
 
 ## What the rules do not catch
 

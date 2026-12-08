@@ -34,19 +34,19 @@ try {
 
   await writeFile(join(consumer, 'codec.ts'), `
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand } from 'semantic-values';
 
 const a: unique symbol = Symbol('same');
 const b: unique symbol = Symbol('same');
 const options = { schema: z.string() };
-const A = defineSemantic(a, options);
-const B = defineSemantic(b, options);
+const A = defineBrand(a, options);
+const B = defineBrand(b, options);
 const value = A.create('value');
 // @ts-expect-error -- ordinary objects cannot substitute through emitted declarations
 A.encode({});
 // @ts-expect-error -- public data must not appear in emitted declarations
 value.data;
-const Numeric = defineSemantic(a, { schema: z.number() });
+const Numeric = defineBrand(a, { schema: z.number() });
 // @ts-expect-error -- declaration emission must retain generic data distinctions
 Numeric.read(value);
 // @ts-expect-error -- source subpaths are not package exports
@@ -63,7 +63,7 @@ A.read(wire.list[0]!);
 // @ts-expect-error -- typed wire data must not widen to any
 const wrong: number = wire.list[0]!;
 const countIdentity = Symbol('Count');
-const Count = defineSemantic(countIdentity, { schema: z.codec(z.string(), z.number(), {
+const Count = defineBrand(countIdentity, { schema: z.codec(z.string(), z.number(), {
   decode: text => Number(text), encode: number => String(number),
 }) });
 const count = Count.create('3');
@@ -79,8 +79,8 @@ void [text, wrong, native, encoded, incorrect];
   await writeFile(join(consumer, 'copies.mjs'), `
 import assert from 'node:assert/strict';
 import { z } from './other-zod/index.js';
-import { defineSemantic } from 'semantic-values';
-const Other = defineSemantic(Symbol('other'), { schema: z.string().min(2) });
+import { defineBrand } from 'semantic-values';
+const Other = defineBrand(Symbol('other'), { schema: z.string().min(2) });
 assert.equal(Other.codec.safeParse('x').success, false);
 assert.equal(Other.read(Other.create('xx')), 'xx');
 `);
@@ -88,25 +88,25 @@ assert.equal(Other.read(Other.create('xx')), 'xx');
   // Regression: mode-specific APIs and nominal identities must survive exported package declarations.
   await writeFile(join(consumer, 'process-domain.ts'), `
 import { z } from 'zod';
-import { defineSemantic } from 'semantic-values';
+import { defineBrand, defineMint } from 'semantic-values';
 // Regression: authenticated readonly evidence can supply a structured subject without a mutable copy.
 const structuredIdentity = Symbol('Structured');
 const subject = z.object({ entries: z.array(z.string()) });
-export const Structured = defineSemantic(structuredIdentity, {
-  kind: 'process', schema: subject,
-  establish: data => ({ ok: true, evidence: { entries: [...data.entries] } }),
+export const Structured = defineMint(structuredIdentity, {
+  schema: subject,
+  check: data => ({ ok: true, evidence: { entries: [...data.entries] } }),
   portable: { schema: subject, verify: evidence => ({ ok: true, subject: evidence }) },
 });
 const shared = Symbol('same');
-export const Data = defineSemantic(shared, { kind: 'data', schema: z.string() });
-export const Local = defineSemantic(shared, { kind: 'process', schema: z.string(), establish: text => ({ ok: text.length > 0 }) });
+export const Data = defineBrand(shared, { schema: z.string() });
+export const Local = defineMint(shared, { schema: z.string(), check: text => ({ ok: text.length > 0 }) });
 const reviewed = Symbol('Reviewed');
 let establishments = 0, verifications = 0;
 // A synthetic retained event is trusted by the application, not by the received representation.
 const retained = Object.freeze({ event: 'review-event', claim: 'reviewed', text: 'accepted' });
-export const Reviewed = defineSemantic(reviewed, {
-  kind: 'process', schema: z.string(),
-  establish(text) { establishments++; return text === retained.text ? { ok: true, evidence: retained } : { ok: false }; },
+export const Reviewed = defineMint(reviewed, {
+  schema: z.string(),
+  check(text) { establishments++; return text === retained.text ? { ok: true, evidence: retained } : { ok: false }; },
   portable: {
     schema: z.object({ event: z.string(), claim: z.string(), text: z.string() }).strict(), async: true,
     async verify(wire) {
@@ -118,13 +118,13 @@ export const Reviewed = defineSemantic(reviewed, {
 });
 export const counts = () => ({ establishments, verifications });
 export const Message: z.ZodObject<{ document: typeof Reviewed.codec }> = z.object({ document: Reviewed.codec });
-export type ReviewedValue = Awaited<ReturnType<typeof Reviewed.establish>>;
+export type ReviewedValue = Awaited<ReturnType<typeof Reviewed.mint>>;
 `);
   run(process.execPath, [compiler, '--strict', '--declaration', '--outDir', 'public-process', '--module', 'NodeNext', '--target', 'ES2023', 'process-domain.ts'], consumer);
   await writeFile(join(consumer, 'process-types.ts'), `
 import { z } from 'zod';
 import { Data, Local, Reviewed, Message, type ReviewedValue } from './public-process/process-domain.js';
-const value = await Local.establish('accepted');
+const value = await Local.mint('accepted');
 // @ts-expect-error -- data and process modes differ even if identity and output data match
 Data.read(value);
 // @ts-expect-error -- process construction must not expose data-only creation
@@ -136,7 +136,7 @@ Local.encode(value);
 // @ts-expect-error -- portable process values must not expose data-only creation
 Reviewed.create('accepted');
 // @ts-expect-error -- data mode must not expose a designated process operation
-Data.establish('accepted');
+Data.mint('accepted');
 // @ts-expect-error -- a structural lookalike is not a process value
 Local.read({});
 const decoded: z.output<typeof Message> = await Message.parseAsync({ document: { event: 'review-event', claim: 'reviewed', text: 'accepted' } });
@@ -153,7 +153,7 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import * as A from './public-process/process-domain.js?sender';
 import * as B from './public-process/process-domain.js?receiver';
-const original = await A.Reviewed.establish('accepted');
+const original = await A.Reviewed.mint('accepted');
 const local = await B.Message.parseAsync({ document: A.Reviewed.encode(original) });
 assert.equal(B.Reviewed.is(original), false);
 assert.equal(B.Reviewed.is(local.document), true);
