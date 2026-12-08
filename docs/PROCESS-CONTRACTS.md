@@ -70,7 +70,7 @@ Configure the definition once, in the module that owns it, and export only the m
 
 If the existing checks throw an error to refuse, call them, and return `{ ok: true }` only after they finish without an error. Errors they throw that aren't Zod errors are passed on. If the checks return a "no" result instead, pass that on as `{ ok: false }`; a function finishing without an error is not the same as approval. Don't accept a `checked: true` flag from the caller instead of running the checks.
 
-The data passed to `mint` must include every field the check actually uses. If the check depends on other facts, such as the current user's roles, the application is responsible for tying those facts to the request and for how long they stay valid. The package doesn't replace the checks an operation must do when it runs, and it doesn't control which modules can call `mint`. The [lint rules](LINT.md) cover that.
+The data passed to `mint` must include every field the check actually uses. If the check depends on other facts, such as the current user's roles, the application is responsible for tying those facts to the request and for how long they stay valid. The package doesn't replace the checks an operation must do when it runs, and it doesn't control which modules can call `mint`. An application can restrict direct calls to producer modules. See the [lintai integration example](LINT.md).
 
 ### A reviewed document
 

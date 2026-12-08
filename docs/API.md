@@ -176,6 +176,8 @@ CheckedText.read(checked);
 
 `Type.mint(input)` always returns a Promise. The input is copied and validated with the schema before `check` sees it. `check` must return `{ ok: true }` or `{ ok: false }`, either directly or through a Promise. Returning without an error is not enough; it has to say `ok: true`. If `check` refuses, `mint` rejects with a Zod error that leaves out the input. Any other error that `check` throws is passed on unchanged. The library trusts your callbacks and the Promises they return, and doesn't defend against code that tampers with Promise internals.
 
+Any module that can import a mint definition can call `.mint()` and run its check. If a wrapper performs an additional check, a direct call skips that step. Put requirements that must hold for every locally minted handle in the definition’s `check` callback.
+
 Each successful `mint` call returns a new handle that holds the exact data that was checked. Reading the handle or passing it along doesn't run the check again.
 
 A local mint definition has the methods `mint`, `read`, `is`, `covers`, `confirm` and `valueSchema`. It has no `create`, `encode` or `codec`. A mint is an opaque handle: a frozen object that the definition remembers issuing. Casts, copies, proxies, and handles from an older copy of a module after a reload are all rejected. `valueSchema` is a Zod schema that accepts existing handles, so you can put one in a Zod object; it can't make a new handle from data. `JSON.stringify` on any mint throws. You can still read the data out of a mint on purpose, but the plain data you get doesn't carry the mint's claim.
@@ -225,6 +227,5 @@ The package also exports the types `Mint<T, Id>`, `MintDefinition`, `PortableMin
 - `JSON.stringify` on a brand writes its decoded form. If the schema transforms the data, use `z.encode` to get the wire form.
 - The `sensitive` option is gone, and passing it throws a `TypeError`. `JSON.stringify` on a mint now always throws; use `Type.encode` on purpose instead.
 - Mints have new `covers` and `confirm` methods for checking the subject.
-- The lint rules `semantic.evidence-producers` and `semantic.evidence-confirmed` are now called `semantic.mint-producers` and `semantic.mint-confirmed`.
 - A brand whose schema produces `null` or `undefined` at the top level is now a type error.
 - Two brands made from the same data are no longer different objects. Compare them by their data.

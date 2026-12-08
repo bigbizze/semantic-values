@@ -12,7 +12,7 @@ npm pack --dry-run
 
 The checks install the packed package and test its exports, its type declarations, its runtime guarantees, and rebuilding values in a separate program. `prepack` rebuilds the JavaScript and the declarations, and `prepublishOnly` runs all the checks before a normal publish. Don't skip these scripts for a release.
 
-The package file contains `package.json`, the README, the MIT license, the API reference, the lint rules page, the lint rules in `lint/`, and the built JavaScript and declarations. The package check rejects any file it doesn't expect, without depending on the names of internal modules. Source code, tests, local configuration, logs and review files are left out.
+The package file contains `package.json`, the README, the MIT license, the API reference, the optional lintai integration guide, and the built JavaScript and declarations. The package check rejects any file it doesn't expect, without depending on the names of internal modules. Source code, tests, local configuration, logs and review files are left out.
 
 ## Publish a release
 

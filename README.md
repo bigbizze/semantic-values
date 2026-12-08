@@ -24,4 +24,4 @@ Sku.is(sku);                      // true
 
 Use `defineMint` when an operation needs evidence that a check ran. Call `confirm(mint, subject)` before acting on the subject. To send a mint between processes, define how to encode and verify its evidence.
 
-See the [API reference](docs/API.md) for construction, codecs and migration from 0.2.0. See the [lint rules](docs/LINT.md) for restrictions on definitions, mint producers and database writes.
+See the [API reference](docs/API.md) for construction, codecs and migration from 0.2.0. For an example of restricting mint calls in an application, see [Using lintai with semantic-values](docs/LINT.md).

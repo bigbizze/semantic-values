@@ -25,7 +25,7 @@ try {
   // Reject accidental source, configuration, logs or source maps without fixing private module names.
   assert.ok(packed.files.every(({ path }) =>
     ['README.md', 'LICENSE', 'docs/API.md', 'docs/LINT.md', 'package.json'].includes(path)
-      || /^dist\/[a-z-]+\.(?:js|d\.ts)$/.test(path) || /^lint\/[a-z-]+\.ts$/.test(path)));
+      || /^dist\/[a-z-]+\.(?:js|d\.ts)$/.test(path)));
   const consumer = join(temporary, 'consumer');
   await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
