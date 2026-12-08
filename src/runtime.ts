@@ -63,15 +63,14 @@ export function cachedBrandCheck<R>(snapshot: (value: unknown) => PlainData, che
 
 // Canonical output: the value re-encodes and reconstructs to exactly itself.
 export function canonical<S extends core.$ZodType>(schema: S, original: PlainData): { data: ReadonlyData<core.output<S>>; wire: core.input<S> } | undefined {
-  let encoded: PlainData;
   try {
-    encoded = frozenCopy(core.encode(schema, original as core.output<S>), true);
+    const encoded = frozenCopy(core.encode(schema, original as core.output<S>), true);
+    const result = stable(schema, encoded);
+    return equalData(original, result.data as PlainData) ? result : undefined;
   } catch (error) {
     if (expected(error)) return undefined;
     throw error;
   }
-  const result = stable(schema, encoded);
-  return equalData(original, result.data as PlainData) ? result : undefined;
 }
 
 export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: ReadonlyData<core.output<S>>): ReadonlyData<core.output<S>> {

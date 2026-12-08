@@ -178,3 +178,23 @@ test('composed brand validation bounds repeated checks within one operation', ()
   Outer.create({ x: { x: 'a' } });
   assert.ok(calls > 0 && calls < 100, `leaf callback ran ${calls} times`);
 });
+
+test('safe brand checks redact decoder refusals when checking a candidate output', () => {
+  const identity = Symbol('Even');
+  const Even = defineBrand(identity, { schema: z.codec(z.string(), z.number().int(), {
+    decode(text, ctx) {
+      const value = Number(text);
+      if (value % 2 === 0) return value;
+      ctx.issues.push({ code: 'custom', input: text, message: 'private decoder detail' });
+      return z.NEVER;
+    },
+    encode: String,
+  }) });
+  assert.equal(Even.create('2'), 2);
+  assert.equal(Even.is(3), false);
+  for (const result of [Even.codec.out.safeParse(3), z.safeEncode(Even.codec, 3 as never)]) {
+    assert.equal(result.success, false);
+    assert.doesNotMatch(result.error.message, /private decoder detail/);
+  }
+  assert.throws(() => Even.read(3 as never), TypeError);
+});
