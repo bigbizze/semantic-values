@@ -56,22 +56,29 @@ export function verifiedSubject<S extends core.$ZodType>(schema: S, subject: Rea
   return result.data;
 }
 
-export function evidenceRuntime<T, Value extends object, Wire>() {
+const mintName = Symbol.for('semantic-values.mint-name');
+
+export function evidenceRuntime<T, Value extends object, Wire>(name: string) {
   const members = new WeakMap<object, { data: ReadonlyData<T>; wire: Wire }>();
   function is(value: unknown): value is Value {
     return typeof value === 'object' && value !== null && members.has(value);
   }
+  function unknownMessage(value: unknown): string {
+    const other = typeof value === 'object' && value !== null ? (value as Record<symbol, unknown>)[mintName] : undefined;
+    if (other !== name) return 'Expected local mint';
+    return `This ${name} mint was created by a different copy of its definition module, such as another Next.js server layer or bundle. Create and confirm a mint in the same module copy, or use a portable mint and decode its evidence on the other side.`;
+  }
   function member(value: Value) {
     const retained = typeof value === 'object' && value !== null ? members.get(value) : undefined;
-    if (!retained) throw new TypeError('Expected local mint');
+    if (!retained) throw new TypeError(unknownMessage(value));
     return retained;
   }
   function refuse(): never {
     throw new TypeError('Mints cannot be serialized implicitly; send the subject or call Type.encode deliberately');
   }
-  const prototype = Object.freeze(Object.create(null, { toJSON: { value: refuse } }));
+  const prototype = Object.freeze(Object.create(null, { toJSON: { value: refuse }, [mintName]: { value: name } }));
   const valueSchema = z.custom<Value>().check(context => {
-    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: 'Expected local mint' });
+    if (!is(context.value)) context.issues.push({ code: 'custom', input: undefined, message: unknownMessage(context.value) });
   });
   function issue(data: ReadonlyData<T>, wire: Wire): Value {
     const value = Object.freeze(Object.create(prototype)) as Value;

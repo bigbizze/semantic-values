@@ -64,10 +64,9 @@ export function defineBrand<S extends core.$ZodType, Id extends symbol>(identity
 export function defineMint<S extends core.$ZodType, E extends core.$ZodType, Id extends symbol>(identity: Identity<Id>, options: PortableMintOptions<S, E>): PortableMintDefinition<core.output<S>, core.input<E>, Id>;
 export function defineMint<S extends core.$ZodType, Id extends symbol>(identity: Identity<Id>, options: LocalMintOptions<S>): MintDefinition<core.output<S>, Id>;
 export function defineMint<S extends core.$ZodType, E extends core.$ZodType, Id extends symbol>(identity: Id, options: LocalMintOptions<S> | PortableMintOptions<S, E>) {
-  void identity;
   removed(options);
   if (typeof options.check !== 'function') throw new TypeError('defineMint requires a check function');
-  return mintDefinition<S, E, Id>(options);
+  return mintDefinition<S, E, Id>(identity.description ?? 'unnamed', options);
 }
 
 function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
@@ -109,10 +108,10 @@ function succeeded<T extends Decision>(result: T): result is Extract<T, { ok: tr
   if (ok !== true && ok !== false) throw new TypeError('Check must return an explicit decision');
   return ok;
 }
-function mintDefinition<S extends core.$ZodType, E extends core.$ZodType, Id extends symbol>(options: LocalMintOptions<S> | PortableMintOptions<S, E>) {
+function mintDefinition<S extends core.$ZodType, E extends core.$ZodType, Id extends symbol>(name: string, options: LocalMintOptions<S> | PortableMintOptions<S, E>) {
   const { schema, check, portable } = options;
   type Value = Mint<core.output<S>, Id>;
-  const values = evidenceRuntime<core.output<S>, Value, core.input<E>>();
+  const values = evidenceRuntime<core.output<S>, Value, core.input<E>>(name);
   function covers(value: Value, subject: unknown): boolean {
     const data = values.read(value);
     try { return equalData(data as PlainData, dataOf(schema, subject) as PlainData); }

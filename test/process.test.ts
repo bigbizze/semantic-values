@@ -205,3 +205,14 @@ test('async guard prevents abandoned rejection and accepts foreign-realm promise
   });
   await assert.rejects(broken.codec.safeParseAsync('event'), /foreign failure/);
 });
+
+test('a mint from another copy of its definition is refused and says so', async () => {
+  const options = { schema: z.string(), check: () => ({ ok: true as const }) };
+  const firstCopy = Symbol('Approved'), secondCopy = Symbol('Approved');
+  const first = defineMint(firstCopy, options);
+  const second = defineMint(secondCopy, options);
+  const value = await first.mint('doc');
+  assert.equal(second.is(value), false);
+  assert.throws(() => second.confirm(value as never, 'doc'), /different copy of its definition module/);
+  assert.equal(second.valueSchema.safeParse(value).success, false);
+});

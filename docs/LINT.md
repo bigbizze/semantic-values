@@ -40,9 +40,11 @@ Then run `npx lintai --workspace-root .`. Leave out any rule you don't want. To 
 | `semantic.definitions` | A `defineBrand` or `defineMint` call outside the modules that are allowed to define types | `definitionGlobs`: the files that may define types |
 | `semantic.mint-producers` | A `mint` call outside the modules that are allowed to produce mints | `producerGlobs`: the files that may call `mint` |
 | `semantic.mint-confirmed` | A function that takes a mint as a parameter and never calls `confirm` or `covers` | `exemptGlobs`: files to skip; none by default |
-| `semantic.writes-through-operations` | A call to one of your listed write functions from outside the operation modules | `writes`: the `{ file, name }` of each write function; `operationGlobs`: the files that may call them |
+| `semantic.writes-through-operations` | A call to one of your listed write functions from outside the operation modules | `writes`: each write function as `{ file, name }`, or each write method as `{ file, type, member }`; `operationGlobs`: the files that may call them |
 
 `semantic.writes-through-operations` checks each entry in `writes` on its own. If an entry can't be found as an exported function declaration in that file, for example because the function was renamed or moved, the run fails. That way, renaming a write function can't quietly switch the rule off for it. Write functions must be declared with `function`. An exported arrow function, such as `export const insert = () => ...`, also fails the run, because lintai links calls to the arrow function and not to the variable, so the rule couldn't see its callers.
+
+If your code writes through an object, such as an injected `writes.insert(...)`, list the method as `{ file, type, member }`. `type` is an exported interface or class in `file`, and `member` is the method name. The rule then reports calls to that method through any value of that type, including objects that implement the interface. If the type or the member can't be found, the run fails.
 
 `semantic.mint-confirmed` finds mint parameters by their type. A parameter counts if its type is a `Mint`, or if it holds a mint in a union (`p?: Approved`, `Approved | null`), an array, a tuple or an inline object type (`{ approval: Approved }`). A function that only passes a mint on to another function still has to call `confirm` or `covers`, or be in an exempt file.
 
