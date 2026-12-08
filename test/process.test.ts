@@ -57,6 +57,7 @@ test('generic and protected native classes enforce the same review boundary', as
     const pending = Sender.mint(original); original.body = 'altered';
     const value = await pending;
     assert.equal(service.calls, 1); assert.equal(Sender.read(value).body, 'accepted');
+    assert.throws(() => JSON.stringify(value), TypeError);
     const wire = Sender.encode(value);
     assert.equal(service.calls, 1); assert.equal(service.verifications, 1);
     assert.equal(Receiver.is(value), false); assert.throws(() => Receiver.read(value));

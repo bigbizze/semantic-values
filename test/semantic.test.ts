@@ -198,3 +198,12 @@ test('safe brand checks redact decoder refusals when checking a candidate output
   }
   assert.throws(() => Even.read(3 as never), TypeError);
 });
+
+test('canonical checks report unsupported encoder output as a schema error', () => {
+  const id = Symbol('Broken');
+  const Broken = defineBrand(id, { schema: z.codec(z.unknown(), z.string(), {
+    decode: String, encode: () => new Date(),
+  }) });
+  assert.throws(() => Broken.is('value'), TypeError);
+  assert.throws(() => Broken.codec.out.safeParse('value'), TypeError);
+});

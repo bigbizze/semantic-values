@@ -99,6 +99,10 @@ import { defineBrand } from 'semantic-values';
 const Other = defineBrand(Symbol('other'), { schema: z.string().min(2) });
 assert.equal(Other.codec.safeParse('x').success, false);
 assert.equal(Other.read(Other.create('xx')), 'xx');
+const Nullable = defineBrand(Symbol('Nullable'), { schema: z.string().nullable() });
+assert.throws(() => Nullable.create(null), TypeError);
+assert.equal(Nullable.is(null), false);
+assert.equal(Nullable.codec.out.safeParse(null).success, false);
 `);
   run(process.execPath, ['copies.mjs'], consumer);
   // Regression: mode-specific APIs and nominal identities must survive exported package declarations.

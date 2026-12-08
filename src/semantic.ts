@@ -74,9 +74,14 @@ export function defineMint<S extends core.$ZodType, E extends core.$ZodType, Id 
 
 function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
   type Value = Brand<core.output<S>, Id>;
-  const decode = cachedBrandCheck(frozenCopy, data => stable(schema, data));
+  const decode = cachedBrandCheck(frozenCopy, input => {
+    const { data } = stable(schema, input);
+    if (data === null) throw new TypeError('Brand schema returned null');
+    return data;
+  });
   const check = cachedBrandCheck(canonicalCopy, data => canonical(schema, data));
   function inspect(value: unknown) {
+    if (value === null) return undefined;
     try { return check(value); }
     catch (error) { if (error instanceof SnapshotError) return undefined; throw error; }
   }
@@ -92,7 +97,7 @@ function dataDefinition<S extends core.$ZodType, Id extends symbol>(schema: S) {
   }
   const codec: SemanticCodec<Value, core.input<S>> = z.codec(z.custom<ReadonlyData<core.input<S>>>(), valueSchema, {
     decode(input, context) {
-      try { return decode(input).data as unknown as Value; }
+      try { return decode(input) as unknown as Value; }
       catch (error) {
         if (!expected(error)) throw error;
         context.issues.push({ code: 'custom', input: undefined, message: 'Invalid brand value' });

@@ -35,7 +35,7 @@ export function nativeReviewedDocument(service: ReturnType<typeof reviewService>
       if (data.title !== checked.data.title || data.body !== checked.data.body) return reject();
       return new Reviewed(token, data, checked.evidence);
     }
-    toJSON(): Evidence { return this.#wire; }
+    toJSON(): never { throw new TypeError('Use Reviewed.encode to serialize review evidence'); }
     static readonly codec = z.codec(input, z.custom<Reviewed>().check(ctx => {
       if (!Reviewed.is(ctx.value)) ctx.issues.push({ code: 'custom', input: undefined, message: 'Expected local reviewed document' });
     }), {

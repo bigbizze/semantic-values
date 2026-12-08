@@ -34,7 +34,7 @@ Count.encode(count); // "12", the wire form
 
 You can also use Zod Mini schemas, and schemas from a different copy of Zod. The `codec` the library gives back always uses full Zod. The tested Zod version is 4.6.7.
 
-A brand's schema can't produce `null` or `undefined` at the top level. TypeScript can't attach a brand to `null`, so the type would be wrong. `defineBrand` rejects such a schema at the type level. For a field that may be missing, use `Type.codec.nullable()` or `Type.codec.optional()` in the surrounding schema.
+A brand's schema can't produce `null` or `undefined` at the top level. TypeScript can't attach a brand to `null`, so the type would be wrong. `defineBrand` rejects such a schema at the type level. Construction also throws a TypeError if the schema returns a top-level null or undefined. For a field that may be missing, use `Type.codec.nullable()` or `Type.codec.optional()` in the surrounding schema.
 
 ## `Type.create(input)`
 
@@ -211,7 +211,7 @@ A portable mint definition also has `codec` and `encode`. `encode` checks that t
 
 With `portable.async: true`, use the async Zod methods on any schema that contains the codec: `parseAsync`, `safeParseAsync`, `z.decodeAsync`, `z.safeDecodeAsync`, `z.encodeAsync` and `z.safeEncodeAsync`. If you use a synchronous method by mistake, Zod throws before `verify` starts, even inside nested schemas. `Type.encode` stays synchronous, because it only returns the stored evidence. Without the async option, `verify` must not return a Promise; if it does, the library rejects it as a configuration mistake.
 
-`verify` must tie the evidence to this exact subject and claim, using a source your application trusts. Finding the expected fields in a received object proves nothing about an earlier event. The [reviewed-document example](../examples/process.ts) uses a made-up trusted event log. `verify` may be called several times for the same evidence, so it must give the same answer each time. Each `mint` call runs `check` once; if a caller retries, that is a new call and its effects may happen again.
+`verify` must tie the evidence to this exact subject and claim, using a source your application trusts. Finding the expected fields in a received object proves nothing about an earlier event. The [reviewed-document example](https://github.com/bigbizze/semantic-values/blob/main/examples/process.ts) uses a made-up trusted event log. `verify` may be called several times for the same evidence, so it must give the same answer each time. Each `mint` call runs `check` once; if a caller retries, that is a new call and its effects may happen again.
 
 The definition keeps the callbacks you pass in. Changing the options object later doesn't replace them. You are still responsible for those callbacks, the things they use, the schemas, which modules can call `mint`, and the sources of trust. The library can't make a `check` that always says yes prove anything.
 
@@ -228,4 +228,4 @@ The package also exports the types `Mint<T, Id>`, `MintDefinition`, `PortableMin
 - The `sensitive` option is gone, and passing it throws a `TypeError`. `JSON.stringify` on a mint now always throws; use `Type.encode` on purpose instead.
 - Mints have new `covers` and `confirm` methods for checking the subject.
 - A brand whose schema produces `null` or `undefined` at the top level is now a type error.
-- Two brands made from the same data are no longer different objects. Compare them by their data.
+- Primitive brands compare by value. Each construction of an object or array brand returns a separate frozen copy.

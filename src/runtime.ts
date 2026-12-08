@@ -9,8 +9,8 @@ export function refusal(message = 'Invalid semantic value'): never {
 export function expected(error: unknown): boolean {
   return error instanceof core.$ZodError || error instanceof SnapshotError;
 }
-export function snapshotOutput(value: unknown): PlainData {
-  try { return frozenCopy(value); }
+export function snapshotOutput(value: unknown, jsonWire = false): PlainData {
+  try { return frozenCopy(value, jsonWire); }
   catch (error) {
     if (!(error instanceof SnapshotError)) throw error;
     throw new TypeError('Schema returned unsupported plain data');
@@ -23,9 +23,9 @@ export function stable<S extends core.$ZodType>(schema: S, input: unknown) {
   const data = dataOf(schema, input);
   let wire: PlainData, replay: PlainData, reencoded: PlainData;
   try {
-    wire = frozenCopy(core.encode(schema, data as core.output<S>), true);
+    wire = snapshotOutput(core.encode(schema, data as core.output<S>), true);
     replay = frozenCopy(core.parse(schema, wire));
-    reencoded = frozenCopy(core.encode(schema, replay as core.output<S>), true);
+    reencoded = snapshotOutput(core.encode(schema, replay as core.output<S>), true);
   } catch (error) {
     if (!expected(error)) throw error;
     throw new TypeError('Semantic schema must encode and reconstruct supported plain data');
@@ -64,7 +64,7 @@ export function cachedBrandCheck<R>(snapshot: (value: unknown) => PlainData, che
 // Canonical output: the value re-encodes and reconstructs to exactly itself.
 export function canonical<S extends core.$ZodType>(schema: S, original: PlainData): { data: ReadonlyData<core.output<S>>; wire: ReadonlyData<core.input<S>> } | undefined {
   try {
-    const encoded = frozenCopy(core.encode(schema, original as core.output<S>), true);
+    const encoded = snapshotOutput(core.encode(schema, original as core.output<S>), true);
     const result = stable(schema, encoded);
     return equalData(original, result.data as PlainData) ? result : undefined;
   } catch (error) {

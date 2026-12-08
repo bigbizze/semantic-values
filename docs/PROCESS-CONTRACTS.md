@@ -114,7 +114,7 @@ Both approaches can enforce the three example claims. What the library saves you
 
 This is a real saving, not just moving callbacks into a configuration object. But it isn't a stronger source of trust than a correctly written class. For a single type with flat fields, the class can stay simpler. When several types need the same protections, sharing one implementation makes building and using them more consistent.
 
-The library adds no dependencies and no second schema system. The core source in `src/` is 320 lines. The two library definitions in `examples/process.ts` are 22 lines, and the hand-written class version in `examples/native-process.ts` is 81 lines. Both use the shared domain code in `examples/process-domain.ts`, which is not counted. These numbers describe the cost; they don't show that the two approaches cover the same cases or that one is worth more.
+Both examples use the same domain code in `examples/process-domain.ts`. The class example implements membership checks, serialization and the Zod codec itself. The library example supplies the schema, check and verifier to `defineMint`.
 
 ## What the tests cover, and the recommendation
 
